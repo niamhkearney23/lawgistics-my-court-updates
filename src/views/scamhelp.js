@@ -2,9 +2,10 @@ import { html, raw } from '../html.js';
 import { renderText } from '../markdown.js';
 import { config } from '../config.js';
 import { dayIn } from '../analytics.js';
-import { fmtDateTime } from '../format.js';
+import { fmtDateTime, isoLocal } from '../format.js';
+import { asset } from '../assets.js';
 import { RECHECK_DAYS } from '../workflow.js';
-import { PAGES, HTML_LANG, LANG_NAME, REVIEW_NOTES, REFERENCE_LANG, pageSources, shareCard, cardPath, origin, linkTo } from '../scamhelp.js';
+import { PAGES, LANGS, HTML_LANG, LANG_NAME, REVIEW_NOTES, REFERENCE_LANG, pageSources, shareCard, cardPath, origin, linkTo } from '../scamhelp.js';
 import { layout } from './layout.js';
 import { webPage, row } from './public.js';
 import { adminLayout, csrfField } from './admin.js';
@@ -32,10 +33,22 @@ function words(lang, preview) {
   };
 }
 
+/** A day as readers see it, marked up so that software reads the same day. */
+const when = (lang, iso) => html`<time datetime="${dayIn(config.timezone, new Date(iso))}">${dateIn(lang, iso)}</time>`;
+/**
+ * The two dates these pages carry. "Last checked" is the latest sign-off. "Last updated" is when the words now on
+ * the page were first signed off (`since`). A recheck that changes no word moves the first and leaves the second,
+ * so the page never looks newer than its words are.
+ */
+const checkedOn = (page, lang, signoff) => html`${page.ui.lastChecked}: ${when(lang, signoff.created_at)}.`;
+const updatedOn = (page, lang, since) => html`${page.ui.lastUpdated}: ${when(lang, since)}.`;
+/** `since` for a page: the date it was given, or the date of the check when it was given none. Never a date after the check. */
+const sinceOf = (signoff, updated) => (signoff && updated && updated < signoff.created_at ? updated : signoff?.created_at);
+
 /** Who checked the text and when, in the page's language. Before sign-off it says plainly that nobody has. */
 function checkedLine(page, lang, signoff) {
   if (!signoff) return html`${page.ui.draft}`;
-  return html`${page.ui.checkedBy} ${signoff.signed_by}${signoff.signed_role ? `, ${signoff.signed_role}` : ''}. ${page.ui.lastChecked}: <time datetime="${dayIn(config.timezone, new Date(signoff.created_at))}">${dateIn(lang, signoff.created_at)}</time>.${lang === 'ms' && signoff.language_checked_by ? ` ${page.ui.languageCheckedBy} ${signoff.language_checked_by}.` : ''}`;
+  return html`${page.ui.checkedBy} ${signoff.signed_by}${signoff.signed_role ? `, ${signoff.signed_role}` : ''}. ${checkedOn(page, lang, signoff)}${lang === 'ms' && signoff.language_checked_by ? ` ${page.ui.languageCheckedBy} ${signoff.language_checked_by}.` : ''}`;
 }
 
 /** The promise the page makes and who checked it. It is on every one of these pages. */
@@ -88,20 +101,30 @@ function frame({ lang, langs, preview, current, open = false }) {
   };
 }
 
-/** What search engines are told about a signed-off page: its language, that it is free, and who checked it and when. */
-function reviewed(lang, signoff) {
+/**
+ * What search engines are told about a signed-off page: its language, that it is free, who checked it, and its two
+ * dates. Both dates are on the page under the same names, and the days match: `dateModified` is "Last updated"
+ * (`since`), given in Malaysia time so that its day is the day shown, and `lastReviewed` is "Last checked".
+ */
+function reviewed(lang, signoff, since) {
   return {
     inLanguage: HTML_LANG[lang],
     isAccessibleForFree: true,
-    dateModified: signoff.created_at,
+    dateModified: isoLocal(since),
     lastReviewed: dayIn(config.timezone, new Date(signoff.created_at)),
     reviewedBy: { '@type': 'Person', name: signoff.signed_by, ...(signoff.signed_role ? { jobTitle: signoff.signed_role } : {}) },
   };
 }
 
-/** The same page in each language, for search engines. Offered only when both are public. */
+/**
+ * The same page in each language, for search engines. Offered only when both are public.
+ * Each is named by its language alone ("en", "ms"), so that a reader of that language is offered it wherever they
+ * are. "ms-MY" would offer the Bahasa Malaysia page only to a reader in Malaysia. Any other reader gets the English.
+ * Both pages give the same list in the same order.
+ */
 function alternates(lang, other, pathOf) {
-  return other ? [{ hreflang: HTML_LANG[lang], path: pathOf(lang) }, { hreflang: HTML_LANG[other], path: pathOf(other) }, { hreflang: 'x-default', path: pathOf(REFERENCE_LANG) }] : [];
+  if (!other) return [];
+  return [...LANGS.filter((l) => l === lang || l === other).map((l) => ({ hreflang: l, path: pathOf(l) })), { hreflang: 'x-default', path: pathOf(REFERENCE_LANG) }];
 }
 
 /** The page's words as plain text: a link is its words, and each item of a list is a line of its own. */
@@ -119,7 +142,7 @@ export function stepText(s) {
  * Every word of it is a word of the page, so the sign-off that covers the page covers this too. A draft has none.
  * `langs` are the languages that are public, and `other` is the other language when it is one of them.
  */
-function pageData({ lang, signoff, langs, other, sources }) {
+function pageData({ lang, signoff, since, langs, other, sources }) {
   const page = PAGES[lang];
   const at = origin();
   const pageId = (l) => `${at}${PAGES[l].path}#webpage`;
@@ -133,7 +156,7 @@ function pageData({ lang, signoff, langs, other, sources }) {
     site: { inLanguage: langs.map((l) => HTML_LANG[l]) },
     extra: {
       headline: page.title,
-      ...reviewed(lang, signoff),
+      ...reviewed(lang, signoff, since),
       ...(shareCard(lang) ? { primaryImageOfPage: { '@type': 'ImageObject', url: at + cardPath(lang), width: 1200, height: 630 } } : {}),
       mainEntity: { '@id': stepsId },
       mentions: [{ '@type': 'Organization', name: page.call.who, telephone: page.call.number.tel }],
@@ -154,13 +177,15 @@ function pageData({ lang, signoff, langs, other, sources }) {
 
 /**
  * The scam first aid page in one language.
- * `signoff` is the sign-off that makes it public; without one the page is a draft and says so.
+ * `signoff` is the sign-off that makes it public; without one the page is a draft and says so. `updated` is when
+ * the words now on the page were first signed off, which is the date of that sign-off unless it was a recheck.
  * `langs` are the languages a reader can open, this one included. `preview` is the workspace's banner: with it, the
  * page is the workspace's own copy, and its links stay inside the workspace.
  */
-export function scamHelpPage({ lang, signoff = null, langs = [lang], settings = {}, thanks = false, preview = null }) {
+export function scamHelpPage({ lang, signoff = null, updated = null, langs = [lang], settings = {}, thanks = false, preview = null }) {
   const page = PAGES[lang];
   const draft = !signoff;
+  const since = sinceOf(signoff, updated);
   const to = preview ? PREVIEW : PUBLIC;
   const text = words(lang, preview);
   const sources = pageSources(lang);
@@ -170,14 +195,16 @@ export function scamHelpPage({ lang, signoff = null, langs = [lang], settings = 
   const closed = draft || Boolean(preview);
 
   // The other language sits in the first line of the page, where a reader who cannot read this one will look.
+  // The title breaks after its question. The space before the break is not drawn; it is there for software that reads
+  // the page by taking its tags out, which would otherwise be handed "Scammed?Do this now."
   const hero = html`<header class="sos">
     <div class="wrap sos__grid">
       <div class="sos__top">
         <p class="label"><span class="sq sq--ink" aria-hidden="true"></span>${page.label}</p>
-        ${other ? html`<a class="sos__lang" href="${to.page(other)}" lang="${HTML_LANG[other]}" hreflang="${HTML_LANG[other]}">${page.switchTo.label}<span aria-hidden="true">→</span></a>` : ''}
+        ${other ? html`<a class="sos__lang" href="${to.page(other)}" lang="${HTML_LANG[other]}" hreflang="${HTML_LANG[other]}">${page.switchTo.label} <span aria-hidden="true">→</span></a>` : ''}
       </div>
       <div class="sos__text">
-        <h1 class="sos__title">${rest.length ? html`${first}?<br>${rest.join('? ')}` : page.title}</h1>
+        <h1 class="sos__title">${rest.length ? html`${first}? <br>${rest.join('? ')}` : page.title}</h1>
         <p class="sos__intro">${page.intro}</p>
       </div>
       <div class="sos__act">
@@ -198,10 +225,11 @@ export function scamHelpPage({ lang, signoff = null, langs = [lang], settings = 
     heading: s.heading,
     id: s.id,
     cls: `row--sos${s.id === 'second' ? ' row--warn' : ''}`,
-    // "Step 1" is part of what the heading means, so it sits inside it.
-    inHeading: true,
+    // "Step 1" and "Watch out" are part of what their headings mean, so they sit inside them and the heading reads
+    // "Step 1: Call 997". "Free help" above "Where to get free help" adds nothing, so it stays outside.
+    inHeading: Boolean(s.step) || s.id === 'second',
     body: html`${s.body ? prose(text(s.body)) : ''}
-      ${s.say ? html`<div class="say"><h3 class="say__h">${s.say.heading}</h3><ul>${s.say.lines.map((l) => html`<li><q>${l.quote}</q>${l.then ? html` <span>${l.then}</span>` : ''}</li>`)}</ul></div>` : ''}
+      ${s.say ? html`<div class="say"><h3 class="say__h">${s.say.heading}</h3>\n<ul>${s.say.lines.map((l) => html`\n<li><q>${l.quote}</q>${l.then ? html` <span>${l.then}</span>` : ''}</li>`)}\n</ul></div>` : ''}
       ${s.after ? prose(text(s.after)) : ''}
       ${s.places ? helps(s.places, page) : ''}
       ${s.note ? html`<p class="sos__note">${s.note}</p>` : ''}`,
@@ -214,13 +242,17 @@ export function scamHelpPage({ lang, signoff = null, langs = [lang], settings = 
     id: 'about',
     cls: 'row--sos',
     body: html`<dl class="terms terms--sos">
-        <div><dt>${page.ui.terms.what}</dt><dd>${text(`${page.about.what}\n\n${page.about.change}`)}</dd></div>
-        <div><dt>${page.ui.terms.checked}</dt><dd><p>${checkedLine(page, lang, signoff)}</p></dd></div>
-        <div><dt>${page.ui.terms.counting}</dt><dd>${text(page.about.counting)}</dd></div>
-        <div><dt>${page.ui.terms.publisher}</dt><dd>${text(page.about.publisher)}${settings.contact_email ? html`<p>${page.about.report} <a href="mailto:${settings.contact_email}">${settings.contact_email}</a>.</p>` : ''}</dd></div>
+        <div><dt>${page.ui.terms.what}</dt>
+          <dd>${text(`${page.about.what}\n\n${page.about.change}`)}</dd></div>
+        <div><dt>${page.ui.terms.checked}</dt>
+          <dd><p>${checkedLine(page, lang, signoff)}</p>${signoff ? html`\n<p>${updatedOn(page, lang, since)}</p>` : ''}\n${text(page.about.checked)}</dd></div>
+        <div><dt>${page.ui.terms.counting}</dt>
+          <dd>${text(page.about.counting)}</dd></div>
+        <div><dt>${page.ui.terms.publisher}</dt>
+          <dd>${text(page.about.publisher)}${settings.contact_email ? html`\n<p>${page.about.report} <a href="mailto:${settings.contact_email}">${settings.contact_email}</a>.</p>` : ''}</dd></div>
       </dl>
       <h3 class="sos__h3">${page.ui.sources}</h3>
-      <ul class="sources">${sources.map((s) => html`<li><a href="${s.url}" rel="noopener"${(s.lang || 'en') === lang ? '' : raw(` lang="${s.lang || 'en'}" hreflang="${s.lang || 'en'}"`)}>${s.title}</a></li>`)}</ul>
+      <ul class="sources">${sources.map((s) => html`\n<li><a href="${s.url}" rel="noopener"${(s.lang || 'en') === lang ? '' : raw(` lang="${s.lang || 'en'}" hreflang="${s.lang || 'en'}"`)}>${s.title}</a></li>`)}\n</ul>
       ${thanks
         ? html`<p class="fb fb--done" id="feedback" role="status">${fb.thanks}</p>`
         : html`<form class="fb" id="feedback" method="post" action="/scam-help/feedback">
@@ -240,32 +272,33 @@ export function scamHelpPage({ lang, signoff = null, langs = [lang], settings = 
     title: page.seoTitle,
     description: page.description,
     noindex: !open,
-    scripts: ['/assets/js/scamhelp.js'],
+    scripts: [asset('js/scamhelp.js')],
     alternates: open ? alternates(lang, other, PUBLIC.page) : [],
-    ld: open ? pageData({ lang, signoff, langs, other, sources }) : null,
+    ld: open ? pageData({ lang, signoff, since, langs, other, sources }) : null,
     body: html`${hero}${sections}${about}`,
   });
 }
 
 /**
- * The page's own about-and-privacy page: who publishes it, how it is checked and what it records.
+ * The page's own about-and-privacy page: who publishes it, how it is written and checked, and what it records.
  * Its words are part of the same text version, so the same sign-off covers it and it is public exactly when the
  * page is. It runs no script, and opening it is not counted.
  */
-export function scamAboutPage({ lang, signoff = null, langs = [lang], settings = {}, preview = null }) {
+export function scamAboutPage({ lang, signoff = null, updated = null, langs = [lang], settings = {}, preview = null }) {
   const page = PAGES[lang];
   const site = page.site;
   const draft = !signoff;
+  const since = sinceOf(signoff, updated);
   const to = preview ? PREVIEW : PUBLIC;
   const text = words(lang, preview);
   const other = langs.includes(page.switchTo.lang) ? page.switchTo.lang : null;
-  const back = html`<a class="more more--back" href="${to.page(lang)}"><span class="more__arrow" aria-hidden="true">←</span><span>${site.back}</span></a>`;
+  const back = html`<a class="more more--back" href="${to.page(lang)}"><span class="more__arrow" aria-hidden="true">←</span> <span>${site.back}</span></a>`;
 
   const head = html`<header class="sos">
     <div class="wrap sos__grid">
       <div class="sos__top">
         <p class="label"><span class="sq sq--ink" aria-hidden="true"></span>${page.label}</p>
-        ${other ? html`<a class="sos__lang" href="${to.about(other)}" lang="${HTML_LANG[other]}" hreflang="${HTML_LANG[other]}">${page.switchTo.label}<span aria-hidden="true">→</span></a>` : ''}
+        ${other ? html`<a class="sos__lang" href="${to.about(other)}" lang="${HTML_LANG[other]}" hreflang="${HTML_LANG[other]}">${page.switchTo.label} <span aria-hidden="true">→</span></a>` : ''}
       </div>
       <div class="sos__text">
         <h1 class="sos__title sos__title--about">${site.title}</h1>
@@ -275,7 +308,13 @@ export function scamAboutPage({ lang, signoff = null, langs = [lang], settings =
   </header>
   ${pledge(page, lang, signoff)}`;
 
-  const sections = site.sections.map((s) => row({ heading: s.heading, id: s.id, cls: 'row--sos', body: prose(text(s.body)) }));
+  // Under "how it is written and checked" a signed-off page gives its two dates, so a reader who came for them finds them there.
+  const sections = site.sections.map((s) => row({
+    heading: s.heading,
+    id: s.id,
+    cls: 'row--sos',
+    body: html`${prose(text(s.body))}${s.id === 'checked' && signoff ? html`\n<p class="sos__note">${checkedOn(page, lang, signoff)} ${updatedOn(page, lang, since)}</p>` : ''}`,
+  }));
   // Without a contact email there is nowhere to write to, so the section is left out.
   const contact = settings.contact_email
     ? row({
@@ -303,7 +342,7 @@ export function scamAboutPage({ lang, signoff = null, langs = [lang], settings =
           origin: origin(),
           via: [[nameOf(page), page.path]],
           site: { inLanguage: langs.map((l) => HTML_LANG[l]) },
-          extra: { ...reviewed(lang, signoff), about: { '@id': `${origin()}${page.path}#webpage` } },
+          extra: { ...reviewed(lang, signoff, since), about: { '@id': `${origin()}${page.path}#webpage` } },
         })
       : null,
     body: html`${head}${sections}${contact}<p class="wrap sos__end">${back}</p>`,
@@ -362,6 +401,10 @@ const STATE = {
 function stateLine(st) {
   const s = st.signoff;
   const who = s ? html`<strong>${s.signed_by}</strong>${s.signed_role ? ` (${s.signed_role})` : ''}` : '';
+  // After a recheck the page carries two dates. The workspace says which is which.
+  const unchanged = s && st.since && st.since !== s.created_at
+    ? html` The words have not changed since ${fmtDateTime(st.since)}. The page shows that as "${PAGES[st.lang].ui.lastUpdated}", and the date of this sign-off as "${PAGES[st.lang].ui.lastChecked}".`
+    : '';
   if (st.state === 'none') return html`No sign-off has been recorded. The public sees a "page not found" at this address.`;
   if (st.state === 'withdrawn') return html`Taken down on ${fmtDateTime(s.withdrawn_at)} by ${s.withdrawn_by}: ${s.withdrawn_note}`;
   if (st.state === 'changed') {
@@ -369,8 +412,8 @@ function stateLine(st) {
       ? html`The text or its share picture has changed since ${who} signed it off on ${fmtDateTime(s.created_at)}. The page is down until the new text has its own sign-off.`
       : html`This text, its share picture, or the English it was checked against has changed since ${who} signed it off on ${fmtDateTime(s.created_at)}. The page is down until it has been checked against the current English and signed off again.`;
   }
-  if (st.state === 'recheck_due') return html`Signed off by ${who} on ${fmtDateTime(s.created_at)}, more than ${RECHECK_DAYS} days ago. The page stays up and shows that date. Read it against its sources again and record a new sign-off.`;
-  return html`Signed off by ${who} on ${fmtDateTime(s.created_at)}. Recorded by ${s.recorded_by}.`;
+  if (st.state === 'recheck_due') return html`Signed off by ${who} on ${fmtDateTime(s.created_at)}, more than ${RECHECK_DAYS} days ago. The page stays up and shows that date. Read it against its sources again and record a new sign-off.${unchanged}`;
+  return html`Signed off by ${who} on ${fmtDateTime(s.created_at)}. Recorded by ${s.recorded_by}.${unchanged}`;
 }
 
 /** The statement a sign-off records, with the names in it. The form shows the same words without the names. */
@@ -399,7 +442,7 @@ export function scamHelpAdminPage({ user, csrf, statuses, history, counts, partn
       <p class="row row--gap"><a class="btn btn--quiet" href="${PREVIEW.page(st.lang)}" target="_blank" rel="noopener">Read the exact text</a>${st.live ? html`<a href="${linkTo(page.path)}" target="_blank" rel="noopener">Public page: ${linkTo(page.path)}</a>` : ''}<span class="small muted">Text version <code>${st.hash}</code></span></p>
 
       <h3>Also covered by this sign-off</h3>
-      <p class="small">The page's own about-and-privacy page, which says who publishes it, how it is checked and what it records: <a href="${PREVIEW.about(st.lang)}" target="_blank" rel="noopener"${st.lang === REFERENCE_LANG ? '' : raw(` lang="${HTML_LANG[st.lang]}"`)}>${page.site.title}</a>. It is public while this page is, at <code>${page.site.path}</code>.</p>
+      <p class="small">The page's own about-and-privacy page, which says who publishes it, how it is written and checked, and what it records: <a href="${PREVIEW.about(st.lang)}" target="_blank" rel="noopener"${st.lang === REFERENCE_LANG ? '' : raw(` lang="${HTML_LANG[st.lang]}"`)}>${page.site.title}</a>. It is public while this page is, at <code>${page.site.path}</code>.</p>
       <p class="small">The line shown with stories about scams: <q${st.lang === REFERENCE_LANG ? '' : raw(` lang="${HTML_LANG[st.lang]}"`)}><strong>${page.teaser.lead}</strong> ${page.teaser.line}</q></p>
       ${shareCard(st.lang)
         ? html`<figure class="cardshot"><img src="/admin/scam-help/card/${st.lang}?v=${st.hash}" width="1200" height="630" loading="lazy" alt="${page.title} ${page.call.verb} ${page.call.number.text}, ${page.call.who}."><figcaption class="small muted">The picture shown when a link to the page is shared. If it is redrawn, the page comes down until it is signed off again.</figcaption></figure>`

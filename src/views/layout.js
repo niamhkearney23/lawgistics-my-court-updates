@@ -3,7 +3,7 @@ import { config } from '../config.js';
 import { fmtWeekday, fmtDate } from '../format.js';
 import { editionNumber, populatedTopics } from '../repo.js';
 import { TOPIC_BY_SLUG } from '../constants.js';
-import { CSS_V } from '../assets.js';
+import { asset } from '../assets.js';
 import { liveLangs, linkTo as scamLink, PAGES as SCAM_PAGES, HTML_LANG } from '../scamhelp.js';
 
 export const SITE_NAME = 'Lawgistics';
@@ -106,10 +106,12 @@ ${og.section ? html`<meta property="article:section" content="${og.section}">` :
 <meta name="twitter:image" content="${image}">
 ${imageAlt ? html`<meta name="twitter:image:alt" content="${imageAlt}">` : ''}
 ${standalone ? '' : html`<link rel="alternate" type="application/rss+xml" title="${BRAND}" href="/feed.xml">
-`}<link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
+`}<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="/assets/img/icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
 <link rel="preload" href="/assets/fonts/LibreCaslonDisplay.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/HankenGrotesk.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/css/site.css${CSS_V ? `?v=${CSS_V}` : ''}">
+<link rel="stylesheet" href="${asset('css/site.css')}">
 ${ld ? html`<script type="application/ld+json">${jsonLd(ld)}</script>` : ''}
 ${scripts.map((src) => html`<script src="${src}" defer></script>
 `)}</head>
@@ -157,7 +159,7 @@ ${standalone
     ${standalone.links?.length
       ? html`<nav class="ft__col" aria-label="${standalone.label}">
       <p class="ft__h">${standalone.label}</p>
-      ${standalone.links.map((l) => html`<a href="${l.href}"${l.lang ? raw(` lang="${l.lang}" hreflang="${l.lang}"`) : ''}${l.current ? raw(' aria-current="page"') : ''}>${l.label}</a>`)}
+      ${standalone.links.map((l) => html`<a href="${l.href}"${l.lang ? raw(` lang="${l.lang}" hreflang="${l.lang}"`) : ''}${l.current ? raw(' aria-current="page"') : ''}>${l.label}</a>\n`)}
     </nav>`
       : ''}
   </div>

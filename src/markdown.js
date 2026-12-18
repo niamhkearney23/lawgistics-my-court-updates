@@ -4,6 +4,9 @@ import { esc } from './html.js';
  * A deliberately small, safe text format for article bodies.
  * Supports paragraphs, "- " lists, "> " quotes, **bold**, *italic* and [text](https://url).
  * Everything is escaped first, so no raw HTML can reach the page.
+ * Each block, and each item of a list, is written on a line of its own. A browser draws the page the same either way.
+ * Software that reads a page by taking its tags out would otherwise join the last word of one item to the first word
+ * of the next.
  */
 function inline(text) {
   let s = esc(text);
@@ -26,7 +29,7 @@ export function renderText(src) {
     .map((block) => {
       const lines = block.split('\n');
       if (lines.every((l) => /^- /.test(l))) {
-        return `<ul>${lines.map((l) => `<li>${inline(l.slice(2))}</li>`).join('')}</ul>`;
+        return `<ul>\n${lines.map((l) => `<li>${inline(l.slice(2))}</li>`).join('\n')}\n</ul>`;
       }
       if (lines.every((l) => /^> ?/.test(l))) {
         return `<blockquote><p>${inline(lines.map((l) => l.replace(/^> ?/, '')).join(' '))}</p></blockquote>`;

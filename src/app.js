@@ -11,7 +11,7 @@ import { registerScamHelpSite, visibleLangs, asWritten } from './routes/scamhelp
 import { notFoundPage, errorPage } from './views/public.js';
 import { scamNotFoundPage, scamErrorPage } from './views/scamhelp.js';
 import * as repo from './repo.js';
-import { CSS_V, UPLOAD_NAME } from './assets.js';
+import { assetVersion, UPLOAD_NAME } from './assets.js';
 
 export const UPLOAD_DIR = () => path.join(config.dataDir, 'uploads');
 
@@ -59,8 +59,9 @@ export function createApp() {
     if (req.method === 'GET' || req.method === 'HEAD') {
       if (pathname.startsWith('/assets/')) {
         const rel = pathname.slice('/assets/'.length);
-        // Fonts are renamed when replaced; the stylesheet is immutable only at its current hash.
-        const versioned = rel.startsWith('fonts/') || (rel === 'css/site.css' && Boolean(CSS_V) && url.searchParams.get('v') === CSS_V);
+        // Fonts are renamed when replaced. A stylesheet or script is immutable only at the address that carries its current hash.
+        const v = assetVersion(rel);
+        const versioned = rel.startsWith('fonts/') || (Boolean(v) && url.searchParams.get('v') === v);
         if (serveFile(req, res, PUBLIC_DIR, rel, { immutable: versioned, maxAge: rel.startsWith('img/') ? 86400 : 300 })) return;
       }
       // Uploaded pictures belong to the publication's stories. The scam first aid address does not serve them.
@@ -68,7 +69,10 @@ export function createApp() {
         const name = pathname.slice('/media/'.length);
         if (serveFile(req, res, UPLOAD_DIR(), name, { immutable: UPLOAD_NAME.test(name), maxAge: 86400 })) return;
       }
+      // Browsers, feed readers and link previews ask for this address whatever a page says, so the icon is here as well
+      // as in each page's own links.
       if (pathname === '/favicon.ico') {
+        if (serveFile(req, res, PUBLIC_DIR, 'favicon.ico', { maxAge: 86400 })) return;
         res.writeHead(204);
         return res.end();
       }
@@ -80,8 +84,8 @@ export function createApp() {
     const match = (help ? helpRouter : router).match(req.method, pathname);
 
     if (!match) {
-      // A scam first aid address typed in capitals is sent to the address as written, on whichever site was asked.
-      const typed = req.method === 'GET' || req.method === 'HEAD' ? asWritten(pathname) : null;
+      // A scam first aid address typed in capitals is sent straight to the page it means, on whichever site was asked.
+      const typed = req.method === 'GET' || req.method === 'HEAD' ? asWritten(pathname, { help }) : null;
       if (typed) return redirect(res, typed.path + url.search, { 'Cache-Control': 'no-cache' }, typed.status);
       return send(res, 404, pages.notFound());
     }

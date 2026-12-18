@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
-import { latestSignoff, getSetting } from './repo.js';
+import { latestSignoff, textSignedSince, getSetting } from './repo.js';
 import { signoffState } from './workflow.js';
 
 /**
@@ -198,6 +198,8 @@ If you feel you cannot cope, or you are thinking of harming yourself, talk to so
     heading: 'What this page is, and who checked it',
     what: 'This page gives general information about the official first steps after a scam in Malaysia. It is not legal advice, and it cannot tell you what will happen in your own case.',
     change: 'Phone numbers and procedures change. If anything here differs from what 997, your bank or the police tell you when you have called or visited them yourself, follow them. Do not follow instructions from anyone who phoned you.',
+    // Shown under who checked the page and its two dates.
+    checked: '[How this page is written and checked](/scam-help/about#checked).',
     counting: 'We count how many times this page is opened, how many times the Call 997 button is tapped, and the answers to the question below. We do not record who you are. [What we record, in full](/scam-help/about#privacy).',
     publisher: 'Published by Lawgistics Malaysia. [Who is behind this page](/scam-help/about#who).',
     report: 'Seen something wrong or out of date? Write to',
@@ -206,7 +208,7 @@ If you feel you cannot cope, or you are thinking of harming yourself, talk to so
   site: {
     path: '/scam-help/about',
     title: 'About the scam first aid page, and your privacy',
-    description: 'Who publishes the scam first aid page, how it is checked, and what it records: counts only, no personal details and no cookies.',
+    description: 'Who publishes the scam first aid page, how it is written and checked, and what it records: counts only, no personal details and no cookies.',
     back: 'Back to the first steps',
     sections: [
       {
@@ -220,8 +222,10 @@ The page does not refer you to any lawyer, and it does not advertise a lawyer or
       },
       {
         id: 'checked',
-        heading: 'How it is checked',
-        body: `A lawyer reads every line of the scam first aid page against its sources before it is published, and the page names that lawyer. The same lawyer reads this page. If a line of either is changed, both are taken down until a lawyer has checked the new text.
+        heading: 'How it is written and checked',
+        body: `The first draft of these pages was written with AI software, in English and in Bahasa Malaysia.
+
+A lawyer reads every line of the scam first aid page against its sources before it is published, and the page names that lawyer. The same lawyer reads this page. If a line of either is changed, both are taken down until a lawyer has checked the new text.
 
 We aim to check the whole page again at least every 90 days. The date of the last check is shown on the page.
 
@@ -261,6 +265,8 @@ When you tap a telephone number, your own phone makes the call. We are not part 
     skip: 'Skip to content',
     checkedBy: 'Checked by',
     lastChecked: 'Last checked',
+    // The date the words now on the page were first signed off. A recheck that changes no word does not move it.
+    lastUpdated: 'Last updated',
     languageCheckedBy: 'Bahasa Malaysia checked by',
     draft: 'Draft. A lawyer has not checked this text yet.',
     terms: { what: 'What this is', checked: 'Checked', counting: 'What we count', publisher: 'Publisher' },
@@ -409,6 +415,7 @@ Jika anda rasa tidak mampu menanggungnya, atau terfikir untuk mencederakan diri,
     heading: 'Apakah halaman ini, dan siapa yang menyemaknya',
     what: 'Halaman ini memberi maklumat umum tentang langkah rasmi pertama selepas scam di Malaysia. Ia bukan nasihat guaman, dan tidak dapat memberitahu apa yang akan berlaku dalam kes anda sendiri.',
     change: 'Nombor telefon dan prosedur boleh berubah. Jika apa-apa di sini berbeza daripada apa yang diberitahu oleh 997, bank atau polis semasa anda sendiri menghubungi atau mengunjungi mereka, ikut arahan mereka. Jangan ikut arahan sesiapa yang menelefon anda.',
+    checked: '[Bagaimana halaman ini ditulis dan disemak](/bantuan-scam/tentang#checked).',
     counting: 'Kami mengira berapa kali halaman ini dibuka, berapa kali butang Hubungi 997 ditekan, dan jawapan kepada soalan di bawah. Kami tidak merekodkan siapa anda. [Apa yang kami rekodkan, selengkapnya](/bantuan-scam/tentang#privacy).',
     publisher: 'Diterbitkan oleh Lawgistics Malaysia. [Siapa di sebalik halaman ini](/bantuan-scam/tentang#who).',
     report: 'Ada yang salah atau sudah lapuk? Tulis kepada',
@@ -416,7 +423,7 @@ Jika anda rasa tidak mampu menanggungnya, atau terfikir untuk mencederakan diri,
   site: {
     path: '/bantuan-scam/tentang',
     title: 'Tentang halaman bantuan awal scam, dan privasi anda',
-    description: 'Siapa yang menerbitkan halaman bantuan awal scam, bagaimana halaman itu disemak, dan apa yang direkodkan: kiraan sahaja, tiada butiran peribadi dan tiada kuki.',
+    description: 'Siapa yang menerbitkan halaman bantuan awal scam, bagaimana halaman itu ditulis dan disemak, dan apa yang direkodkan: kiraan sahaja, tiada butiran peribadi dan tiada kuki.',
     back: 'Kembali ke langkah pertama',
     sections: [
       {
@@ -430,8 +437,10 @@ Halaman itu tidak merujukkan anda kepada mana-mana peguam, dan tidak mengiklanka
       },
       {
         id: 'checked',
-        heading: 'Bagaimana halaman itu disemak',
-        body: `Seorang peguam membaca setiap baris halaman bantuan awal scam dan menyemaknya dengan sumbernya sebelum halaman itu diterbitkan, dan nama peguam itu dipaparkan pada halaman tersebut. Peguam yang sama membaca halaman ini. Jika mana-mana baris pada salah satu halaman diubah, kedua-duanya diturunkan sehingga seorang peguam menyemak teks yang baharu.
+        heading: 'Bagaimana halaman itu ditulis dan disemak',
+        body: `Draf pertama halaman-halaman ini ditulis dengan perisian kecerdasan buatan (AI), dalam bahasa Inggeris dan Bahasa Malaysia.
+
+Seorang peguam membaca setiap baris halaman bantuan awal scam dan menyemaknya dengan sumbernya sebelum halaman itu diterbitkan, dan nama peguam itu dipaparkan pada halaman tersebut. Peguam yang sama membaca halaman ini. Jika mana-mana baris pada salah satu halaman diubah, kedua-duanya diturunkan sehingga seorang peguam menyemak teks yang baharu.
 
 Kami berhasrat menyemak semula seluruh halaman sekurang-kurangnya setiap 90 hari. Tarikh semakan terakhir dipaparkan pada halaman itu.
 
@@ -470,6 +479,7 @@ Apabila anda menekan nombor telefon, telefon anda sendiri yang membuat panggilan
     skip: 'Terus ke kandungan',
     checkedBy: 'Disemak oleh',
     lastChecked: 'Kali terakhir disemak',
+    lastUpdated: 'Kemas kini terakhir',
     languageCheckedBy: 'Bahasa Malaysia disemak oleh',
     draft: 'Draf. Teks ini belum disemak oleh peguam.',
     terms: { what: 'Apakah ini', checked: 'Semakan', counting: 'Apa yang kami kira', publisher: 'Penerbit' },
@@ -491,14 +501,16 @@ export const REVIEW_NOTES = {
     'Every source was found by web search on 5 December 2026. None of the pages could be opened from the build environment, so each line rests on a search summary of its source. Open every source and confirm it says what the line says.',
     'The page tells readers it is published by Lawgistics Malaysia. Confirm who the publisher of this service is: Lawgistics, or the firm.',
     'Lawgistics also runs a platform that refers matters to lawyers. Confirm nothing on this page promotes it. The service rule is no promotion of the platform or its lawyers on these pages.',
-    'Search engines and AI assistants are also handed the page in a labelled, machine-readable form: the four steps in full, the 997 number, the sources, the reviewing lawyer’s name and role, and the date of the check. It is built from the words on the page and from the sign-off record, and adds nothing to them. Confirm that the reviewing lawyer agrees to be named there, as on the page.',
+    'Search engines and AI assistants are also handed the page in a labelled, machine-readable form: the four steps in full, the 997 number, the sources, the reviewing lawyer’s name and role, the date of the check and the date the words last changed. It is built from the words on the page and from the sign-off record, and adds nothing to them. Confirm that the reviewing lawyer agrees to be named there, as on the page.',
+    'The page shows two dates. "Last checked" is the date of the latest sign-off. "Last updated" is the date the words of that language were first signed off as they now read, on the first-steps page and its about-and-privacy page together. A recheck that changes no word of that language moves the first date and leaves the second. So does a new sign-off of the Bahasa Malaysia after a change to the English alone. Confirm the publisher is content to show both.',
   ],
   ms: [
     'The Bahasa Malaysia text was written by software. A fluent reader must check every line against the English before it is signed off.',
     'Confirm the official Bahasa Malaysia names: "Pusat Respons Scam Kebangsaan" (the name "Pusat Respons Penipuan Kebangsaan" also appears on official pages) and "Perkhidmatan Ombudsman Pasaran Kewangan".',
   ],
   site: [
-    'The about-and-privacy page was drafted by software, like the rest. It says who publishes the scam first aid page, how it is checked and what it records. Every sentence is a statement the publisher makes about itself. Confirm each one with the publisher.',
+    'The about-and-privacy page was drafted by software, like the rest. It says who publishes the scam first aid page, how it is written and checked, and what it records. Every sentence is a statement the publisher makes about itself. Confirm each one with the publisher.',
+    '"The first draft of these pages was written with AI software" is true of this draft, in both languages. Google’s guidance to publishers is to consider saying how a page was made where a reader would reasonably expect to be told. Confirm the publisher wants to say it, or cut the paragraph. If the text is rewritten by hand before sign-off, change the paragraph to say what was done.',
     '"Who publishes it" restates what the publication’s About page says: that Lawgistics provides services to lawyers, refers legal matters to lawyers in its network, and is built with a law firm in Kuala Lumpur. It is there so that a reader knows the publisher’s interest. Confirm each fact, and decide whether to keep the paragraph. Confirm too that nobody named on the scam first aid page has paid to be listed, or cut that sentence.',
     '"We aim to check the whole page again at least every 90 days." The workspace lists the page for a recheck after 90 days and leaves it up. Confirm the publisher will keep to this, or change the sentence.',
     '"What we record" was written from the software as built: the counts, the day and time, the name of the website a reader came from, a listed partner’s name, no cookies, and an internet address that stays in memory for at most 15 minutes after the reader last uses the page, to limit automated traffic. Confirm with the hosting company what its own logs keep and for how long, then say so in place of "may keep technical logs of its own".',
@@ -600,6 +612,14 @@ const HASHES = Object.fromEntries(LANGS.map((l) => [l, versionOf(l)]));
 export const contentHash = (lang) => HASHES[lang];
 
 /**
+ * A fingerprint of one language's own words: its two pages and the lines shown with them, and nothing else.
+ * The text version also covers the share picture and, for Bahasa Malaysia, the English it was checked against.
+ * This leaves both out, so it changes only when a word of that language changes. The version decides whether a
+ * sign-off still stands. This dates the words.
+ */
+export const wordsOf = (lang, pages = PAGES) => hashOf(pages[lang]);
+
+/**
  * The address of a language's share picture. It carries the text version, so a page that is signed off again with
  * new words gets a new picture address and no chat app goes on showing the old picture for it.
  * The picture answers only while its page is public. A preview that a chat app made earlier stays in that chat and
@@ -619,6 +639,14 @@ export function status(lang, nowDate = new Date()) {
   const signoff = latestSignoff(PAGE, lang);
   return { lang, hash: contentHash(lang), signoff, ...signoffState(signoff, contentHash(lang), nowDate) };
 }
+
+/**
+ * When the words a language's pages now show were first signed off. Readers and search engines are given it as the
+ * date the page was last updated. A recheck of the same words moves the date of the last check and leaves this one.
+ * So does a new sign-off that changes no word of the language: after its share picture was redrawn or, for Bahasa
+ * Malaysia, after a change to the English alone.
+ */
+export const textSince = (lang) => textSignedSince(PAGE, lang, wordsOf(lang), contentHash(lang));
 
 /** The languages whose page is public right now. Never throws: a page that cannot be checked is treated as not public. */
 export function liveLangs() {

@@ -384,7 +384,7 @@ export function registerAdmin(router) {
     return ctx.params.lang;
   };
   const scamAdmin = (ctx, extra = {}) => scamHelpAdminPage({
-    user: ctx.user, csrf: ctx.csrf, statuses: scamHelp.LANGS.map((l) => scamHelp.status(l)), history: repo.signoffHistory(scamHelp.PAGE),
+    user: ctx.user, csrf: ctx.csrf, statuses: scamHelp.LANGS.map((l) => ({ ...scamHelp.status(l), since: scamHelp.textSince(l) })), history: repo.signoffHistory(scamHelp.PAGE),
     counts: scamHelpCounts(scamHelp.LANGS.map((l) => scamHelp.PAGES[l].path)), partners: scamHelp.partners(), msg: ctx.query.get('msg'), ...extra,
   });
   router.get('/admin/scam-help', guard((ctx) => ({ status: 200, body: scamAdmin(ctx) })));
@@ -397,7 +397,7 @@ export function registerAdmin(router) {
     return {
       status: 200,
       body: render({
-        lang, signoff: st.live ? st.signoff : null, langs: scamHelp.LANGS, settings: repo.allSettings(),
+        lang, signoff: st.live ? st.signoff : null, updated: st.live ? scamHelp.textSince(lang) : null, langs: scamHelp.LANGS, settings: repo.allSettings(),
         preview: `Workspace preview, ${scamHelp.LANG_NAME[lang]}, text version ${st.hash}. ${st.live ? 'This text is signed off and public.' : 'Not signed off. Not visible to the public.'}`,
       }),
     };
@@ -429,7 +429,7 @@ export function registerAdmin(router) {
     const res = checkSignoff(input, scamHelp.contentHash(lang), { needsLanguageCheck: lang === 'ms' });
     if (!res.ok) return { status: 422, body: scamAdmin(ctx, { problems: res.problems, values: { lang, signed_by: b.signed_by, signed_role: b.signed_role, language_checked_by: b.language_checked_by } }) };
     const names = { signedBy: String(b.signed_by).trim(), languageCheckedBy: String(b.language_checked_by || '').trim() };
-    repo.recordSignoff({ page: scamHelp.PAGE, lang, hash: scamHelp.contentHash(lang), signedBy: b.signed_by, signedRole: b.signed_role, languageCheckedBy: lang === 'ms' ? b.language_checked_by : '', statement: signoffStatement(lang, names) }, ctx.user.name);
+    repo.recordSignoff({ page: scamHelp.PAGE, lang, hash: scamHelp.contentHash(lang), words: scamHelp.wordsOf(lang), signedBy: b.signed_by, signedRole: b.signed_role, languageCheckedBy: lang === 'ms' ? b.language_checked_by : '', statement: signoffStatement(lang, names) }, ctx.user.name);
     return { redirect: '/admin/scam-help?msg=signedoff' };
   }, { post: true }));
 

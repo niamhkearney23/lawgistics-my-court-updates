@@ -37,12 +37,36 @@ export function allSettings() {
 export function latestSignoff(page, lang) {
   return q.get('SELECT * FROM page_signoffs WHERE page = ? AND lang = ? ORDER BY id DESC LIMIT 1', page, lang) || null;
 }
-export function recordSignoff({ page, lang, hash, signedBy, signedRole, languageCheckedBy = '', statement }, actor) {
+/**
+ * Record a sign-off. `hash` is the text version it covers, and decides whether the sign-off still stands.
+ * `words` is a fingerprint of the language's own words alone, and dates them (see `textSignedSince`).
+ */
+export function recordSignoff({ page, lang, hash, words = null, signedBy, signedRole, languageCheckedBy = '', statement }, actor) {
   q.run(
-    'INSERT INTO page_signoffs(page, lang, content_hash, signed_by, signed_role, language_checked_by, statement, recorded_by, created_at) VALUES(?,?,?,?,?,?,?,?,?)',
-    page, lang, hash, String(signedBy).trim().slice(0, 200), String(signedRole).trim().slice(0, 200), String(languageCheckedBy || '').trim().slice(0, 200), statement, actor, now(),
+    'INSERT INTO page_signoffs(page, lang, content_hash, words_hash, signed_by, signed_role, language_checked_by, statement, recorded_by, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)',
+    page, lang, hash, words, String(signedBy).trim().slice(0, 200), String(signedRole).trim().slice(0, 200), String(languageCheckedBy || '').trim().slice(0, 200), statement, actor, now(),
   );
   return latestSignoff(page, lang);
+}
+/**
+ * When the words with this fingerprint were first signed off, counting back from the latest sign-off for as long as
+ * the words stayed the same. A recheck that changes no word adds a sign-off of the same words, so this date does not
+ * move with it. Nor does a sign-off of a new text version with the same words in it. An earlier spell of the same
+ * words, with other words in between, does not count. Null if the words were never signed off.
+ *
+ * `version` is the text version those words belong to. It is used only for a sign-off recorded before the words
+ * were fingerprinted on their own: that one counts as the same words when it covers the same version, which is all
+ * that can be told of it.
+ */
+export function textSignedSince(page, lang, words, version = words) {
+  const same = 'COALESCE(words_hash = ?, content_hash = ?)';
+  const row = q.get(
+    `SELECT created_at FROM page_signoffs WHERE page = ? AND lang = ? AND ${same}
+       AND id > COALESCE((SELECT MAX(id) FROM page_signoffs WHERE page = ? AND lang = ? AND NOT ${same}), 0)
+     ORDER BY id LIMIT 1`,
+    page, lang, words, version, page, lang, words, version,
+  );
+  return row ? row.created_at : null;
 }
 /** Take a page down by withdrawing its current sign-off. The record stays, with who withdrew it and why. */
 export function withdrawSignoff(page, lang, note, actor) {

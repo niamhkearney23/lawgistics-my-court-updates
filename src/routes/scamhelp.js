@@ -1,5 +1,6 @@
 import { config } from '../config.js';
 import { sitemapXml } from '../html.js';
+import { isoLocal } from '../format.js';
 import * as repo from '../repo.js';
 import * as scamHelp from '../scamhelp.js';
 import { scamHelpPage, scamAboutPage } from '../views/scamhelp.js';
@@ -25,30 +26,38 @@ const visible = (lang) => scamHelp.status(lang).live || config.demoMode;
 /** The languages a reader can open right now, in the order they are offered. */
 export const visibleLangs = () => scamHelp.LANGS.filter(visible);
 
-/** The public pages for the sitemap of whichever site they live on, dated by their sign-off. */
+/**
+ * The public pages for the sitemap of whichever site they live on, dated by their latest sign-off. A recheck moves
+ * that date, because the page changes with it: the date of the last check is on the page and in what search engines
+ * are handed. The date is written in Malaysia time, so its day is the day the page shows.
+ */
 export function sitemapEntries() {
   return scamHelp.LANGS.map((l) => scamHelp.status(l)).filter((st) => st.live).flatMap((st) => {
     const p = scamHelp.PAGES[st.lang];
-    return [[p.path, st.signoff.created_at], [p.site.path, st.signoff.created_at]];
+    const checked = isoLocal(st.signoff.created_at);
+    return [[p.path, checked], [p.site.path, checked]];
   });
 }
 
 /**
  * A page address typed with capital letters, as a poster or a phone's keyboard may write it ("/SCAM", "/Kena-Scam").
  * Addresses are matched letter for letter, so such a reader would get "page not found" at the worst moment.
- * The answer is where to send them: the address as it is written here. It is null for any other address, and for a
- * page that cannot be opened, so nothing answers before a sign-off.
+ * The answer is where to send them: the page that address means, in one step. So a short address in capitals goes
+ * straight to its page, and one typed at the publication goes straight to the pages' own address when they have
+ * one (`help` says the request was made at that address). It is null for any other address, and for a page that
+ * cannot be opened, so nothing answers before a sign-off.
  */
 const WRITTEN = new Map(scamHelp.LANGS.flatMap((l) => {
   const p = scamHelp.PAGES[l];
-  return [p.path, p.site.path, p.shortPath].map((x) => [x, l]);
+  return [[p.path, p.path], [p.site.path, p.site.path], [p.shortPath, p.path]].map(([typed, to]) => [typed, { lang: l, to }]);
 }));
-export function asWritten(pathname) {
+export function asWritten(pathname, { help = false } = {}) {
   const typed = pathname.replace(/\/$/, '');
   const lower = typed.toLowerCase();
-  const lang = lower === typed ? null : WRITTEN.get(lower);
+  const hit = lower === typed ? null : WRITTEN.get(lower);
   try {
-    return lang && visible(lang) ? { path: lower, status: scamHelp.status(lang).live ? 301 : 302 } : null;
+    if (!hit || !visible(hit.lang)) return null;
+    return { path: (config.scamHelpUrl && !help ? config.scamHelpUrl : '') + hit.to, status: scamHelp.status(hit.lang).live ? 301 : 302 };
   } catch {
     return null;
   }
@@ -72,7 +81,7 @@ export function registerScamHelp(router) {
     const shown = (render) => (ctx) => {
       const st = scamHelp.status(lang);
       if (!st.live && !config.demoMode) return null;
-      return { status: 200, headers: FRESH, ...render(ctx, st, { lang, signoff: st.live ? st.signoff : null, langs: visibleLangs(), settings: repo.allSettings() }) };
+      return { status: 200, headers: FRESH, ...render(ctx, st, { lang, signoff: st.live ? st.signoff : null, updated: st.live ? scamHelp.textSince(lang) : null, langs: visibleLangs(), settings: repo.allSettings() }) };
     };
 
     router.get(p.path, shown((ctx, st, page) => {
@@ -83,7 +92,7 @@ export function registerScamHelp(router) {
       return { body: scamHelpPage({ ...page, thanks }), track };
     }));
 
-    // Who publishes the page, how it is checked and what it records. Part of the same signed text. Opening it is not counted.
+    // Who publishes the page, how it is written and checked, and what it records. Part of the same signed text. Opening it is not counted.
     router.get(p.site.path, shown((_ctx, _st, page) => ({ body: scamAboutPage(page) })));
 
     // The picture shown when the link is shared. Like the page, it answers only while the sign-off stands.

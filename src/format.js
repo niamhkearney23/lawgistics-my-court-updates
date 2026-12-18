@@ -32,6 +32,15 @@ export function rm(cents) {
   return `RM${n.toLocaleString('en-MY', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 }
 
+/**
+ * An instant as search engines are given it: in Malaysia time with its offset, "2026-12-06T02:30:00+08:00".
+ * The day in it is the day readers are shown, which the same instant written in UTC ("2026-12-05T18:30:00Z") would not be.
+ */
+export function isoLocal(v) {
+  const d = toDate(v);
+  return d ? `${new Date(d.getTime() + 8 * 3600 * 1000).toISOString().slice(0, 19)}+08:00` : '';
+}
+
 /** Value for <input type="datetime-local"> in Malaysia time (UTC+8, no daylight saving). */
 export function toLocalInput(iso) {
   const d = toDate(iso);

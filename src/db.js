@@ -252,6 +252,8 @@ const ADDED_COLUMNS = [
   ['enquiries', 'connection_snapshot', "TEXT NOT NULL DEFAULT ''"],
   // When the reader-facing text last changed (a substantive edit). updated_at also moves on edits readers never see.
   ['articles', 'content_updated_at', 'TEXT'],
+  // A fingerprint of the signed-off language's own words. content_hash also moves with things that are not its words.
+  ['page_signoffs', 'words_hash', 'TEXT'],
 ];
 function migrate() {
   for (const [table, column, type] of ADDED_COLUMNS) {

@@ -75,14 +75,14 @@ test('preview mode at the help address: the drafts can be read there, marked as 
       assert.doesNotMatch(page.text, /href="http:\/\/site\.test|feed\.xml|Front page/, p);
     }
     // Every way in is a temporary answer. A browser must not remember a draft's address as the page's lasting one.
-    for (const [from, to] of [[P.shortPath, P.path], [`${P.shortPath}?utm_source=legal-aid-kl`, `${P.path}?utm_source=legal-aid-kl`], [P.path.toUpperCase(), P.path], [P.shortPath.toUpperCase(), P.shortPath]]) {
+    for (const [from, to] of [[P.shortPath, P.path], [`${P.shortPath}?utm_source=legal-aid-kl`, `${P.path}?utm_source=legal-aid-kl`], [P.path.toUpperCase(), P.path], [P.shortPath.toUpperCase(), P.path]]) {
       const res = await help(from);
       assert.equal(res.status, 302, from);
       assert.equal(res.location, to, from);
       assert.equal(res.headers['cache-control'], 'no-cache', from);
     }
     // The publication's own addresses for the page lead to the help address, for now.
-    for (const [from, to] of [[P.path, P.path], [P.shortPath, P.path], [P.site.path, P.site.path]]) {
+    for (const [from, to] of [[P.path, P.path], [P.shortPath, P.path], [P.site.path, P.site.path], [P.shortPath.toUpperCase(), P.path]]) {
       const res = await site(from);
       assert.equal(res.status, 302, from);
       assert.equal(res.location, `http://help.site.test${to}`, from);

@@ -193,6 +193,8 @@ test('search basics: descriptive titles, unbroken heading order, structured data
   }
   const home = graph((await get('/')).text);
   assert.deepEqual(home.map((x) => x['@type']), ['WebSite', 'NewsMediaOrganization']);
+  // The site's own address is the last of its other names, in lower case: what Google asks for in case it will not show the name.
+  assert.deepEqual([home[0].name, home[0].alternateName], ['Lawgistics Malaysia', ['Lawgistics', 'site.test']]);
   assert.equal(home[1].correctionsPolicy, 'http://site.test/about#corrections');
   assert.deepEqual(graph(desk.text).map((x) => x['@type']), ['CollectionPage', 'BreadcrumbList']);
   const story = await get(`/explained/${slug}`);
@@ -619,6 +621,16 @@ const minuteNow = () => Math.floor(Date.now() / 60000);
 const visibleText = (markup) => markup.replace(/<script[\s\S]*?<\/script>/g, ' ')
   .replace(/<\/?(?:a|b|strong|em|i|span|q|time|abbr|small|cite|mark)\b[^>]*>/g, '').replace(/<[^>]+>/g, ' ')
   .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+/**
+ * The places where taking the tags out of a page, and putting nothing where they were, would join two words: a run
+ * of tags with text straight against both sides. A tag that belongs inside a sentence (a link, a quotation, a date,
+ * emphasis) is not such a place, and neither is the colon that is not drawn after a step's number. A browser draws
+ * two blocks apart however the code is written. Software that reads the code does not always.
+ */
+const IN_A_SENTENCE = /^(?:<\/?(?:a|q|time|strong|em)\b[^>]*>)+$/;
+const joinedWords = (page) => [...page.slice(page.indexOf('<body')).replace(/<script[\s\S]*?<\/script>/g, ' ').matchAll(/[^\s<>]((?:<[^>]+>)+)(?=[^\s<>])/g)]
+  .filter((m) => !IN_A_SENTENCE.test(m[1]) && m[1] !== '</span><span class="vh">')
+  .map((m) => m[0]);
 /** A published story on the scams desk, made in the first test below. */
 let scamStory = '';
 
@@ -689,7 +701,7 @@ test('scam first aid: nothing is public until a lawyer has signed off the exact 
 
   // The sign-off also covers the page's own about-and-privacy page, so the workspace shows that too, and the
   // points to settle about it. Inside the preview, the links between the two pages and the two languages stay in the preview.
-  assert.match(ws.text, /The page's own about-and-privacy page, which says who publishes it, how it is checked and what it records: <a href="\/admin\/scam-help\/preview\/en\/about" target="_blank" rel="noopener">About the scam first aid page, and your privacy<\/a>\. It is public while this page is, at <code>\/scam-help\/about<\/code>\./);
+  assert.match(ws.text, /The page's own about-and-privacy page, which says who publishes it, how it is written and checked, and what it records: <a href="\/admin\/scam-help\/preview\/en\/about" target="_blank" rel="noopener">About the scam first aid page, and your privacy<\/a>\. It is public while this page is, at <code>\/scam-help\/about<\/code>\./);
   assert.match(ws.text, /<a href="\/admin\/scam-help\/preview\/ms\/about" target="_blank" rel="noopener" lang="ms-MY">Tentang halaman bantuan awal scam, dan privasi anda<\/a>/);
   assert.match(ws.text, /<h3>The about-and-privacy page: About the scam first aid page, and your privacy<\/h3><ul class="warnings"><li>The about-and-privacy page was drafted by software, like the rest\./);
   assert.match(draft.text, /<a href="\/admin\/scam-help\/preview\/en\/about#privacy">What we record, in full<\/a>/);
@@ -766,7 +778,9 @@ test('scam first aid: the signed-off English page gives the steps, names who che
   assert.match(page.text, /<p class="sos__intro">If a scammer has your money, call 997 now\. The sooner the banks know, the better the chance of stopping it\.<\/p>/);
   assert.match(page.text, /<meta name="robots" content="max-image-preview:large, max-snippet:-1">/);
   assert.match(page.text, /<link rel="canonical" href="http:\/\/site\.test\/scam-help">/);
-  assert.match(page.text, /<h1 class="sos__title">Scammed\?<br>Do this now\.<\/h1>/);
+  // The title breaks after its question, with a space there for software that reads the page by taking the tags out.
+  assert.match(page.text, /<h1 class="sos__title">Scammed\? <br>Do this now\.<\/h1>/);
+  assert.equal(page.text.match(/<h1[^>]*>(.*?)<\/h1>/)[1].replace(/<[^>]+>/g, ''), 'Scammed? Do this now.');
   assert.match(page.text, /<a class="call" href="tel:997" data-count="call">/);
   // The promise is about this page. Other parts of the site do take names and payments, so it does not speak for them.
   assert.match(page.text, /This page is free\. It does not ask for money, your name, your IC number or your bank details, and there is nothing to fill in\. Nobody will contact you because you opened it\./);
@@ -780,17 +794,28 @@ test('scam first aid: the signed-off English page gives the steps, names who che
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }).format(new Date());
   assert.match(page.text, new RegExp(`Checked by Aisha Rahman, Advocate and Solicitor of the High Court of Malaya\\. Last checked: <time datetime="${today}">\\d{1,2} [A-Z][a-z]+ \\d{4}</time>\\.`));
   assert.doesNotMatch(page.text, /Draft\./);
-  assert.match(page.text, /<script src="\/assets\/js\/scamhelp\.js" defer><\/script>/);
+  // Its one script is linked at an address that carries the script's hash, so a browser can keep it for a year.
+  assert.match(page.text, /<script src="\/assets\/js\/scamhelp\.js\?v=[0-9a-f]{10}" defer><\/script>/);
+  // The icon is linked as ICO and PNG, which every search engine reads, on this page and on the publication's.
+  for (const p of [page, await reader('/about')]) assert.match(p.text, /<link rel="icon" href="\/favicon\.ico" sizes="16x16 32x32 48x48">\n<link rel="icon" href="\/assets\/img\/icon-192\.png" type="image\/png" sizes="192x192">\n<link rel="apple-touch-icon" href="\/assets\/img\/apple-touch-icon\.png">/);
   assert.match(page.text, /General information|general information/);
   assert.match(page.text, /It is not legal advice/);
 
   // Every step is there, in order, each under its own heading.
   const ids = [...page.text.matchAll(/<h2 class="row__h" id="([a-z]+)">/g)].map((m) => m[1]);
   assert.deepEqual(ids, ['call', 'bank', 'police', 'evidence', 'second', 'help', 'you', 'about']);
-  // A step's number is inside its heading, so a reader who moves by headings hears "Step 1 Call 997".
-  assert.match(page.text, /<h2 class="row__h" id="call"><span class="label label--quiet">Step 1<\/span> Call 997<\/h2>/);
-  assert.match(page.text, /<h2 class="row__h" id="second"><span class="label label--quiet">Watch out<\/span> Anyone who offers to get your money back<\/h2>/);
-  assert.match(page.text, /<p class="label label--quiet">About this page<\/p><h2 class="row__h" id="about">/);
+  // A step's number is inside its heading, with a colon that is not drawn. A reader who moves by headings hears
+  // "Step 1: Call 997", and software that reads the page gets the same words.
+  assert.match(page.text, /<h2 class="row__h" id="call"><span class="label label--quiet">Step 1<\/span><span class="vh">:<\/span> Call 997<\/h2>/);
+  assert.match(page.text, /<h2 class="row__h" id="second"><span class="label label--quiet">Watch out<\/span><span class="vh">:<\/span> Anyone who offers to get your money back<\/h2>/);
+  assert.deepEqual([...page.text.matchAll(/<h2 class="row__h" id="[a-z]+">(.*?)<\/h2>/g)].map((m) => visibleText(m[1])), [
+    'Step 1: Call 997', 'Step 2: Call your bank', 'Step 3: Make a police report', 'Step 4: Keep the evidence',
+    'Watch out: Anyone who offers to get your money back', 'Where to get free help', 'If this has shaken you', 'What this page is, and who checked it',
+  ]);
+  // A label that only repeats its heading stays above it, outside the heading.
+  assert.match(page.text, /<p class="label label--quiet">Free help<\/p>\n<h2 class="row__h" id="help">Where to get free help<\/h2>/);
+  assert.match(page.text, /<p class="label label--quiet">For you<\/p>\n<h2 class="row__h" id="you">If this has shaken you<\/h2>/);
+  assert.match(page.text, /<p class="label label--quiet">About this page<\/p>\n<h2 class="row__h" id="about">/);
   const levels = [...page.text.matchAll(/<h([1-6])\b/g)].map((m) => Number(m[1]));
   assert.equal(levels.filter((n) => n === 1).length, 1);
   levels.forEach((n, i) => assert.ok(i === 0 || n <= levels[i - 1] + 1, 'no heading level is skipped'));
@@ -806,6 +831,14 @@ test('scam first aid: the signed-off English page gives the steps, names who che
   assert.equal(node.inLanguage, 'en-MY');
   assert.equal(node.isAccessibleForFree, true);
   assert.equal(node.lastReviewed, today);
+  // The date the words last changed is given in Malaysia time, so its day is the day the page shows as "Last updated".
+  assert.match(node.dateModified, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+08:00$/);
+  assert.equal(node.dateModified.slice(0, 10), today);
+  assert.equal(new Date(node.dateModified).getTime(), Math.floor(new Date(record.created_at).getTime() / 1000) * 1000, 'the moment of the sign-off');
+  assert.equal(node.datePublished, undefined, 'no date is handed over that the page does not show');
+  // Both dates are on the page under "Checked", with the way to how the page is written and checked.
+  assert.match(page.text, new RegExp(`<dt>Checked</dt>\\s+<dd><p>Checked by Aisha Rahman, Advocate and Solicitor of the High Court of Malaya\\. Last checked: <time datetime="${today}">[^<]+</time>\\.</p>\\n<p>Last updated: <time datetime="${today}">[^<]+</time>\\.</p>\\n<p><a href="/scam-help/about#checked">How this page is written and checked</a>\\.</p></dd>`));
+  assert.equal((page.text.match(/Last updated:/g) || []).length, 1, 'once, beside the date of the check');
   assert.deepEqual(node.reviewedBy, { '@type': 'Person', name: 'Aisha Rahman', jobTitle: 'Advocate and Solicitor of the High Court of Malaya' });
   assert.equal(node.citation.length, scam.pageSources('en').length);
   // It is a page of this site, under the title a search engine shows and the headline a reader sees.
@@ -873,9 +906,13 @@ test('scam first aid: the signed-off English page gives the steps, names who che
   assert.match(aboutPage.text, /This page is free\. It does not ask for money, your name, your IC number or your bank details/);
   assert.match(aboutPage.text, new RegExp(`Checked by Aisha Rahman, Advocate and Solicitor of the High Court of Malaya\\. Last checked: <time datetime="${today}">`));
   assert.deepEqual([...aboutPage.text.matchAll(/<h2 class="row__h" id="([a-z]+)">/g)].map((m) => m[1]), ['who', 'checked', 'privacy'], 'no contact section until the publisher gives an address to write to');
+  // It says how the first draft was made, and under that heading it gives both dates.
+  assert.match(aboutPage.text, /<h2 class="row__h" id="checked">How it is written and checked<\/h2>/);
+  assert.match(aboutPage.text, /<p>The first draft of these pages was written with AI software, in English and in Bahasa Malaysia\.<\/p>\s*<p>A lawyer reads every line/);
+  assert.match(aboutPage.text, new RegExp(`<p class="sos__note">Last checked: <time datetime="${today}">[^<]+</time>\\. Last updated: <time datetime="${today}">[^<]+</time>\\.</p>`));
   assert.match(aboutPage.text, /<section class="row row--sos" aria-labelledby="who">\s*<div class="wrap row__grid">\s*<div class="row__label"><h2 class="row__h" id="who">Who publishes it<\/h2><\/div>/, 'a heading with no empty label above it');
   assert.match(aboutPage.text, /These pages set no cookies\./);
-  assert.match(aboutPage.text, /<a class="more more--back" href="\/scam-help"><span class="more__arrow" aria-hidden="true">←<\/span><span>Back to the first steps<\/span><\/a>/);
+  assert.match(aboutPage.text, /<a class="more more--back" href="\/scam-help"><span class="more__arrow" aria-hidden="true">←<\/span> <span>Back to the first steps<\/span><\/a>/);
   // It asks for nothing and counts nothing: no form, no script, and nothing that leads to a sign-up, a lawyer or an enquiry.
   assert.doesNotMatch(aboutPage.text, /<form|<input|<button|<script src=|data-count/);
   assert.doesNotMatch(aboutPage.text, /href="\/(newsletter|for-lawyers|legal-help|workshops|court-edit|can-they-do-that)\b/);
@@ -885,6 +922,7 @@ test('scam first aid: the signed-off English page gives the steps, names who che
   assert.equal(aboutNode.url, 'http://site.test/scam-help/about');
   assert.deepEqual(aboutNode.about, { '@id': 'http://site.test/scam-help#webpage' });
   assert.equal(aboutNode.lastReviewed, today);
+  assert.equal(aboutNode.dateModified, node.dateModified, 'one text version, one date');
   assert.equal(aboutNode.reviewedBy.name, 'Aisha Rahman');
   assert.deepEqual(aboutLd.find((x) => x['@type'] === 'BreadcrumbList').itemListElement.map((x) => x.item), ['http://site.test/', 'http://site.test/scam-help', 'http://site.test/scam-help/about']);
   assert.equal((await reader('/bantuan-scam/tentang')).status, 404, 'Bahasa Malaysia is not signed off yet');
@@ -914,9 +952,10 @@ test('scam first aid: the signed-off English page gives the steps, names who che
   // A link's tag is carried along, so a partner can be given the short address and still be counted.
   assert.equal((await reader('/scam?utm_source=legal-aid-kl')).location, '/scam-help?utm_source=legal-aid-kl');
   // An address typed in capitals, as a poster may print it, still arrives. Only these pages' addresses are read that way.
+  // It goes to the page in one step, with a partner's tag still on it.
   const shouted = await reader('/SCAM?utm_source=legal-aid-kl');
   assert.equal(shouted.status, 301);
-  assert.equal(shouted.location, '/scam?utm_source=legal-aid-kl');
+  assert.equal(shouted.location, '/scam-help?utm_source=legal-aid-kl');
   assert.equal((await reader('/Scam-Help/About')).location, '/scam-help/about');
   for (const p of ['/KENA-SCAM', '/Bantuan-Scam', '/About', '/ADMIN', '/Explained']) assert.equal((await reader(p)).status, 404, p);
   assert.equal((await reader('/kena-scam')).status, 404);
@@ -959,7 +998,7 @@ test('scam first aid: Bahasa Malaysia is signed off separately, and then each pa
   assert.equal(ms.status, 200);
   assert.match(ms.text, /<html lang="ms-MY">/);
   assert.match(ms.text, /<meta property="og:locale" content="ms_MY">/);
-  assert.match(ms.text, /<h1 class="sos__title">Kena scam\?<br>Buat ini sekarang\.<\/h1>/);
+  assert.match(ms.text, /<h1 class="sos__title">Kena scam\? <br>Buat ini sekarang\.<\/h1>/);
   assert.match(ms.text, /<a class="call" href="tel:997" data-count="call">/);
   assert.match(ms.text, /Disemak oleh Aisha Rahman, Peguam Bela dan Peguam Cara Mahkamah Tinggi Malaya\. Kali terakhir disemak: <time datetime="\d{4}-\d{2}-\d{2}">\d{1,2} [A-Z][a-z]+ \d{4}<\/time>\. Bahasa Malaysia disemak oleh Nurul Huda\./);
   // The masthead and footer are English, and say so, on a page that is otherwise Malay.
@@ -969,16 +1008,21 @@ test('scam first aid: Bahasa Malaysia is signed off separately, and then each pa
   assert.match(ms.text, /<a href="https:\/\/www\.bnm\.gov\.my\/faqs\/scams" rel="noopener" lang="en" hreflang="en">/);
   assert.deepEqual([...ms.text.matchAll(/href="tel:([^"]+)"/g)].map((m) => m[1]), ['997', '997', '+60376272929', '15555']);
   assert.deepEqual([...ms.text.matchAll(/<h2 class="row__h" id="([a-z]+)">/g)].map((m) => m[1]), ['call', 'bank', 'police', 'evidence', 'second', 'help', 'you', 'about']);
-  assert.match(ms.text, /<h2 class="row__h" id="call"><span class="label label--quiet">Langkah 1<\/span> Hubungi 997<\/h2>/);
+  assert.match(ms.text, /<h2 class="row__h" id="call"><span class="label label--quiet">Langkah 1<\/span><span class="vh">:<\/span> Hubungi 997<\/h2>/);
+  assert.match(ms.text, /<p class="label label--quiet">Bantuan percuma<\/p>\n<h2 class="row__h" id="help">Di mana ada bantuan percuma<\/h2>/);
+  // Both dates and the way to how the page is written and checked, in Bahasa Malaysia.
+  assert.match(ms.text, /<p>Kemas kini terakhir: <time datetime="\d{4}-\d{2}-\d{2}">\d{1,2} [A-Z][a-z]+ \d{4}<\/time>\.<\/p>\n<p><a href="\/bantuan-scam\/tentang#checked">Bagaimana halaman ini ditulis dan disemak<\/a>\.<\/p>/);
   assert.match(ms.text, /<p class="sos__alt sos__alt--mark">Jika anda memasang aplikasi yang dihantar oleh scammer, atau membenarkan mereka mengawal telefon anda, buat panggilan daripada telefon lain jika boleh\.<\/p>/);
   assert.match(ms.text, new RegExp(`<meta property="og:image" content="http://site\\.test${reEsc(scam.cardPath('ms'))}">`));
 
   const en = await reader('/scam-help');
   for (const [page, other, label, lang] of [[en, '/bantuan-scam', 'Bahasa Malaysia', 'ms-MY'], [ms, '/scam-help', 'English', 'en-MY']]) {
-    assert.match(page.text, new RegExp(`<a class="sos__lang" href="${other}" lang="${lang}" hreflang="${lang}">${label}<span aria-hidden="true">→</span></a>`));
-    assert.match(page.text, /<link rel="alternate" hreflang="en-MY" href="http:\/\/site\.test\/scam-help">/);
-    assert.match(page.text, /<link rel="alternate" hreflang="ms-MY" href="http:\/\/site\.test\/bantuan-scam">/);
-    assert.match(page.text, /<link rel="alternate" hreflang="x-default" href="http:\/\/site\.test\/scam-help">/);
+    assert.match(page.text, new RegExp(`<a class="sos__lang" href="${other}" lang="${lang}" hreflang="${lang}">${label} <span aria-hidden="true">→</span></a>`));
+    // For search engines each page names itself, the other, and the one to offer a reader of any other language.
+    // A language is named without a country: "ms-MY" would offer the Malay page only to a reader in Malaysia.
+    assert.deepEqual([...page.text.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)">/g)].map((m) => [m[1], m[2]]), [
+      ['en', 'http://site.test/scam-help'], ['ms', 'http://site.test/bantuan-scam'], ['x-default', 'http://site.test/scam-help'],
+    ]);
   }
   const short = await reader('/kena-scam');
   assert.equal(short.status, 301);
@@ -995,18 +1039,31 @@ test('scam first aid: Bahasa Malaysia is signed off separately, and then each pa
   assert.match(aboutMs.text, /Disemak oleh Aisha Rahman, Peguam Bela dan Peguam Cara Mahkamah Tinggi Malaya\. Kali terakhir disemak: <time datetime="\d{4}-\d{2}-\d{2}">[^<]+<\/time>\. Bahasa Malaysia disemak oleh Nurul Huda\./);
   assert.match(aboutMs.text, /Halaman-halaman ini tidak menggunakan kuki \(cookies\)\./);
   assert.deepEqual([...aboutMs.text.matchAll(/<h2 class="row__h" id="([a-z]+)">/g)].map((m) => m[1]), ['who', 'checked', 'privacy']);
+  assert.match(aboutMs.text, /<h2 class="row__h" id="checked">Bagaimana halaman itu ditulis dan disemak<\/h2>/);
+  assert.match(aboutMs.text, /<p>Draf pertama halaman-halaman ini ditulis dengan perisian kecerdasan buatan \(AI\), dalam bahasa Inggeris dan Bahasa Malaysia\.<\/p>\s*<p>Seorang peguam membaca setiap baris/);
+  assert.match(aboutMs.text, /<p class="sos__note">Kali terakhir disemak: <time datetime="\d{4}-\d{2}-\d{2}">[^<]+<\/time>\. Kemas kini terakhir: <time datetime="\d{4}-\d{2}-\d{2}">[^<]+<\/time>\.<\/p>/);
   const aboutEn = await reader('/scam-help/about');
   for (const [page, other, label, lang] of [[aboutEn, '/bantuan-scam/tentang', 'Bahasa Malaysia', 'ms-MY'], [aboutMs, '/scam-help/about', 'English', 'en-MY']]) {
-    assert.match(page.text, new RegExp(`<a class="sos__lang" href="${other}" lang="${lang}" hreflang="${lang}">${label}<span aria-hidden="true">→</span></a>`));
-    assert.match(page.text, /<link rel="alternate" hreflang="en-MY" href="http:\/\/site\.test\/scam-help\/about">/);
-    assert.match(page.text, /<link rel="alternate" hreflang="ms-MY" href="http:\/\/site\.test\/bantuan-scam\/tentang">/);
-    assert.match(page.text, /<link rel="alternate" hreflang="x-default" href="http:\/\/site\.test\/scam-help\/about">/);
+    assert.match(page.text, new RegExp(`<a class="sos__lang" href="${other}" lang="${lang}" hreflang="${lang}">${label} <span aria-hidden="true">→</span></a>`));
+    assert.deepEqual([...page.text.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)">/g)].map((m) => [m[1], m[2]]), [
+      ['en', 'http://site.test/scam-help/about'], ['ms', 'http://site.test/bantuan-scam/tentang'], ['x-default', 'http://site.test/scam-help/about'],
+    ]);
   }
   assert.match((await reader('/sitemap.xml')).text, /<loc>http:\/\/site\.test\/bantuan-scam\/tentang<\/loc>/);
+  // On all four pages, and on the page a reader sees after answering the question, taking the tags out joins no two
+  // words: every heading, list item and label is on a line of its own in the code. The check does catch a join.
+  assert.deepEqual(joinedWords('<body><h3>What to say</h3><ul><li>one</li><li>two</li></ul>'), ['y</h3><ul><li>', 'e</li><li>']);
+  assert.deepEqual(joinedWords('<body><p>Call <a href="tel:997">997</a>.</p>\n<h2><span class="label">Step 1</span><span class="vh">:</span> Call 997</h2>'), []);
+  for (const p of ['/scam-help', '/bantuan-scam', '/scam-help/about', '/bantuan-scam/tentang', '/scam-help?thanks=1', '/bantuan-scam?thanks=1']) {
+    assert.deepEqual(joinedWords((await reader(p)).text), [], p);
+  }
   // Stories about scams now offer both, each in its own language.
   const strip = (await reader(scamStory)).text.match(/<aside class="wrap sos-strip".*?<\/aside>/s)[0];
   assert.deepEqual([...strip.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1]), ['/scam-help', '/bantuan-scam']);
   assert.match(strip, /<a href="\/bantuan-scam" lang="ms-MY" hreflang="ms-MY"><span class="sq sq--ink" aria-hidden="true"><\/span><b>Baru kena scam\?<\/b> <span>Hubungi 997, kemudian bank anda\. Langkah pertama, dalam satu halaman\.<\/span>/);
+  // Taken out of their tags, the two lines stay two lines, and neither arrow is stuck to a word.
+  assert.deepEqual(joinedWords(`<body>${strip}`), []);
+  assert.match(strip.replace(/<[^>]+>/g, ''), /on one page\. →\nBaru kena scam\? Hubungi 997/);
 });
 
 test('scam first aid: every word on the page comes from the signed-off text, and all of that text is shown', async () => {
@@ -1361,6 +1418,138 @@ test('scam first aid: withdrawing a sign-off, or changing a word, takes that lan
   assert.match((await get('/admin/scam-help')).text, /Public: recheck due/);
   assert.equal(q.get('SELECT COUNT(*) AS n FROM page_signoffs').n, 3, 'earlier sign-offs are kept as a record');
   assert.match((await get('/admin/scam-help')).text, /The centre changed its hours\./);
+});
+
+test('scam first aid: a recheck moves "Last checked" and leaves "Last updated" where it was', async () => {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }).format(new Date());
+  const webPage = async (p) => JSON.parse((await reader(p)).text.match(/application\/ld\+json">(.*?)<\/script>/s)[1])['@graph'][0];
+  // The story so far, with its dates set: the English words were signed off on 10 January, taken down, and signed
+  // off again unchanged on 15 January. That sign-off is now past its recheck date.
+  q.run("UPDATE page_signoffs SET created_at = '2026-01-10T02:00:00.000Z' WHERE lang = 'en' AND withdrawn_at IS NOT NULL");
+  assert.deepEqual(q.all("SELECT created_at, withdrawn_at IS NOT NULL AS withdrawn FROM page_signoffs WHERE lang = 'en' ORDER BY id").map((r) => [r.created_at.slice(0, 10), r.withdrawn]), [['2026-01-10', 1], ['2026-01-15', 0]]);
+  // The words have not changed since the first of those, so that is the date they were last updated.
+  assert.match((await reader('/scam-help')).text, /Last checked: <time datetime="2026-01-15">15 January 2026<\/time>\.<\/p>\n<p>Last updated: <time datetime="2026-01-10">10 January 2026<\/time>\./);
+  assert.deepEqual([(await webPage('/scam-help')).dateModified, (await webPage('/scam-help')).lastReviewed], ['2026-01-10T10:00:00+08:00', '2026-01-15']);
+
+  // The lawyer reads the same words again and signs. Only the date of the check moves.
+  assert.equal((await signOff('en')).status, 303);
+  const page = await reader('/scam-help');
+  assert.match(page.text, new RegExp(`<p class="pledge__check">Checked by Aisha Rahman, Advocate and Solicitor of the High Court of Malaya\\. Last checked: <time datetime="${today}">[^<]+</time>\\.</p>`));
+  assert.match(page.text, new RegExp(`Last checked: <time datetime="${today}">[^<]+</time>\\.</p>\\n<p>Last updated: <time datetime="2026-01-10">10 January 2026</time>\\.</p>`));
+  const node = await webPage('/scam-help');
+  assert.equal(node.dateModified, '2026-01-10T10:00:00+08:00', 'a recheck does not make the words look newer than they are');
+  assert.equal(node.lastReviewed, today);
+  // The about-and-privacy page is part of the same text, and says the same.
+  assert.match((await reader('/scam-help/about')).text, new RegExp(`<p class="sos__note">Last checked: <time datetime="${today}">[^<]+</time>\\. Last updated: <time datetime="2026-01-10">10 January 2026</time>\\.</p>`));
+  const aboutNode = await webPage('/scam-help/about');
+  assert.deepEqual([aboutNode.dateModified, aboutNode.lastReviewed], ['2026-01-10T10:00:00+08:00', today]);
+  // The page did change with the recheck: it carries a new date, on the page and in what search engines are handed.
+  // So the list of pages for search engines is dated by the recheck, in Malaysia time like the page's own dates.
+  const latest = q.get("SELECT created_at FROM page_signoffs WHERE lang = 'en' ORDER BY id DESC LIMIT 1").created_at;
+  const sitemap = (await reader('/sitemap.xml')).text;
+  const stamp = sitemap.match(/<loc>http:\/\/site\.test\/scam-help<\/loc><lastmod>([^<]+)<\/lastmod>/)[1];
+  assert.match(stamp, new RegExp(`^${today}T\\d{2}:\\d{2}:\\d{2}\\+08:00$`));
+  assert.equal(new Date(stamp).getTime(), Math.floor(new Date(latest).getTime() / 1000) * 1000, 'the moment of the recheck');
+  assert.ok(sitemap.includes(`<loc>http://site.test/scam-help/about</loc><lastmod>${stamp}</lastmod>`));
+  // The workspace says which date is which.
+  assert.match((await get('/admin/scam-help')).text, /Signed off by <strong>Aisha Rahman<\/strong> \(Advocate and Solicitor of the High Court of Malaya\) on [^<]+\. Recorded by Test Editor\. The words have not changed since 10 Jan 2026, 10:00\. The page shows that as "Last updated", and the date of this sign-off as "Last checked"\./);
+  assert.match((await get('/admin/scam-help/preview/en')).text, /Last updated: <time datetime="2026-01-10">10 January 2026<\/time>\./, 'the workspace copy shows what readers see');
+
+  // Each sign-off keeps a fingerprint of the words it covered, beside the text version. The words are dated by it.
+  assert.deepEqual(q.all("SELECT DISTINCT words_hash, content_hash FROM page_signoffs WHERE lang = 'en'").map((r) => ({ ...r })), [{ words_hash: scam.wordsOf('en'), content_hash: scam.contentHash('en') }]);
+  // Had the first of those sign-offs covered other words, the words now shown would date from the second.
+  q.run("UPDATE page_signoffs SET words_hash = 'aaaaaaaaaaaa', content_hash = 'aaaaaaaaaaaa' WHERE lang = 'en' AND withdrawn_at IS NOT NULL");
+  assert.equal((await webPage('/scam-help')).dateModified, '2026-01-15T10:00:00+08:00');
+  assert.match((await reader('/scam-help')).text, /Last updated: <time datetime="2026-01-15">15 January 2026<\/time>\./);
+  // Had it covered the same words in another text version (the share picture was redrawn since), they would still date from the first.
+  q.run("UPDATE page_signoffs SET words_hash = ? WHERE lang = 'en' AND withdrawn_at IS NOT NULL", scam.wordsOf('en'));
+  assert.equal((await webPage('/scam-help')).dateModified, '2026-01-10T10:00:00+08:00', 'a new version with the same words in it is not newer words');
+  // A sign-off recorded before the words were fingerprinted is judged by its version: the same version is the same words.
+  q.run("UPDATE page_signoffs SET words_hash = NULL WHERE lang = 'en' AND withdrawn_at IS NOT NULL");
+  assert.equal((await webPage('/scam-help')).dateModified, '2026-01-15T10:00:00+08:00', 'another version, and no record of its words');
+  q.run("UPDATE page_signoffs SET content_hash = ? WHERE lang = 'en' AND withdrawn_at IS NOT NULL", scam.contentHash('en'));
+  assert.equal((await webPage('/scam-help')).dateModified, '2026-01-10T10:00:00+08:00', 'the same version');
+  q.run("UPDATE page_signoffs SET words_hash = ? WHERE lang = 'en' AND withdrawn_at IS NOT NULL", scam.wordsOf('en'));
+  // A date after the check it belongs to is never shown. If a clock ever put one there, the page gives the check's date for both.
+  q.run("UPDATE page_signoffs SET created_at = '2030-01-01T02:00:00.000Z' WHERE lang = 'en' AND withdrawn_at IS NOT NULL");
+  assert.equal(new Date((await webPage('/scam-help')).dateModified).getTime(), Math.floor(new Date(latest).getTime() / 1000) * 1000);
+  assert.doesNotMatch((await reader('/scam-help')).text, /2030/);
+  q.run("UPDATE page_signoffs SET created_at = '2026-01-10T02:00:00.000Z' WHERE lang = 'en' AND withdrawn_at IS NOT NULL");
+
+  // Bahasa Malaysia was signed off against an earlier English and came down when its version changed (above). It is
+  // now checked against the current English and signed off again, with no word of its own changed. Its words are
+  // as old as their first sign-off: only the date of the check is new.
+  q.run("UPDATE page_signoffs SET created_at = '2026-01-12T02:00:00.000Z' WHERE lang = 'ms'");
+  assert.deepEqual({ ...q.get("SELECT words_hash, content_hash FROM page_signoffs WHERE lang = 'ms'") }, { words_hash: scam.wordsOf('ms'), content_hash: '0123456789ab' });
+  assert.equal((await reader('/bantuan-scam')).status, 404);
+  assert.equal((await signOff('ms', { signed_role: MS_ROLE, language_checked_by: 'Nurul Huda' })).status, 303);
+  const ms = await reader('/bantuan-scam');
+  assert.match(ms.text, new RegExp(`Kali terakhir disemak: <time datetime="${today}">[^<]+</time>\\. Bahasa Malaysia disemak oleh Nurul Huda\\.</p>\\n<p>Kemas kini terakhir: <time datetime="2026-01-12">12 Januari 2026</time>\\.</p>`));
+  const msNode = await webPage('/bantuan-scam');
+  assert.deepEqual([msNode.dateModified, msNode.lastReviewed], ['2026-01-12T10:00:00+08:00', today], 'a correction to the English does not make the Bahasa Malaysia words newer');
+  assert.match((await reader('/bantuan-scam/tentang')).text, new RegExp(`<p class="sos__note">Kali terakhir disemak: <time datetime="${today}">[^<]+</time>\\. Kemas kini terakhir: <time datetime="2026-01-12">12 Januari 2026</time>\\.</p>`));
+
+  // The rule on its own, on a made-up page signed off five times: words A twice, words B, then words A twice more.
+  // The words that stand are A, and they have stood since the fourth sign-off.
+  const at = (n) => `2026-02-0${n}T02:00:00.000Z`;
+  const record = (lang, words, version, n) => q.run("INSERT INTO page_signoffs(page, lang, content_hash, words_hash, signed_by, statement, recorded_by, created_at) VALUES('made-up', ?, ?, ?, 'x', 's', 'r', ?)", lang, version, words, at(n));
+  ['A', 'A', 'B', 'A', 'A'].forEach((words, i) => record('en', words, `version of ${words}`, i + 1));
+  // In another language: the same words under three versions, then new words under a fourth.
+  [['M', 'v1'], ['M', 'v2'], ['M', 'v3'], ['N', 'v4']].forEach(([words, version], i) => record('ms', words, version, i + 1));
+  try {
+    assert.equal(repo.textSignedSince('made-up', 'en', 'A', 'version of A'), at(4));
+    assert.equal(repo.textSignedSince('made-up', 'en', 'B', 'version of B'), null, 'B is not the text that stands');
+    assert.equal(repo.textSignedSince('made-up', 'en', 'A', 'a version never signed off'), at(4), 'the words are what count, whatever version they are in');
+    assert.equal(repo.textSignedSince('made-up', 'ms', 'A', 'version of A'), null, 'each language has its own record');
+    assert.equal(repo.textSignedSince('another', 'en', 'A', 'version of A'), null, 'and each page');
+    assert.equal(repo.textSignedSince('made-up', 'ms', 'N', 'v4'), at(4));
+    q.run("DELETE FROM page_signoffs WHERE page = 'made-up' AND lang = 'ms' AND words_hash = 'N'");
+    assert.equal(repo.textSignedSince('made-up', 'ms', 'M', 'v3'), at(1), 'three versions, one set of words: they date from the first');
+    // Sign-offs with no record of their words are judged by version, and one of another version ends the run.
+    q.run("UPDATE page_signoffs SET words_hash = NULL WHERE page = 'made-up' AND lang = 'ms'");
+    assert.equal(repo.textSignedSince('made-up', 'ms', 'M', 'v3'), at(3));
+    assert.equal(repo.textSignedSince('made-up', 'ms', 'M', 'v2'), null, 'v2 is not the version that stands');
+  } finally {
+    q.run("DELETE FROM page_signoffs WHERE page = 'made-up'");
+  }
+});
+
+test('the site icon is served as ICO and PNG, in the sizes its links name', async () => {
+  const fetched = async (p) => {
+    const res = await fetch(base + p);
+    return { res, buf: Buffer.from(await res.arrayBuffer()) };
+  };
+  const pngSize = (buf, what) => {
+    assert.equal(buf.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', `${what}: a PNG picture`);
+    return [buf.readUInt32BE(16), buf.readUInt32BE(20)];
+  };
+  // Google Search reads a site's icon as BMP, GIF, ICO, PNG, JPEG, PPM or TIFF. The drawing itself is SVG, so the
+  // pages link to files drawn from it (scripts/site-icons.mjs).
+  const ico = await fetched('/favicon.ico');
+  assert.equal(ico.res.status, 200);
+  assert.equal(ico.res.headers.get('content-type'), 'image/x-icon');
+  assert.equal(ico.res.headers.get('cache-control'), 'public, max-age=86400');
+  assert.deepEqual([ico.buf.readUInt16LE(0), ico.buf.readUInt16LE(2)], [0, 1], 'an icon file');
+  const pictures = Array.from({ length: ico.buf.readUInt16LE(4) }, (_, i) => {
+    const e = 6 + 16 * i;
+    return { size: ico.buf.readUInt8(e), bytes: ico.buf.readUInt32LE(e + 8), at: ico.buf.readUInt32LE(e + 12) };
+  });
+  assert.deepEqual(pictures.map((p) => p.size), [16, 32, 48], 'the sizes its link names');
+  for (const p of pictures) assert.deepEqual(pngSize(ico.buf.subarray(p.at, p.at + p.bytes), `${p.size} pixels`), [p.size, p.size]);
+  assert.equal(pictures.at(-1).at + pictures.at(-1).bytes, ico.buf.length, 'and nothing after the last picture');
+  for (const [p, size] of [['/assets/img/icon-192.png', 192], ['/assets/img/apple-touch-icon.png', 180]]) {
+    const png = await fetched(p);
+    assert.equal(png.res.status, 200, p);
+    assert.equal(png.res.headers.get('content-type'), 'image/png', p);
+    assert.deepEqual(pngSize(png.buf, p), [size, size], p);
+  }
+  // Asked for with HEAD, as a crawler may, it answers the same with no body.
+  const head = await fetch(`${base}/favicon.ico`, { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), '');
+  // No page links to the drawing itself, and crawlers are not kept from the files.
+  for (const p of ['/', '/about']) assert.doesNotMatch((await reader(p)).text, /favicon\.svg|image\/svg\+xml/, p);
+  assert.doesNotMatch((await reader('/robots.txt')).text, /Disallow: \/(assets|favicon)/);
 });
 
 test('unknown pages and wrong methods fail cleanly', async () => {

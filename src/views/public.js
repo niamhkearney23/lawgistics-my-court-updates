@@ -35,6 +35,11 @@ const WEBSITE_ID = () => `${config.siteUrl}/#website`;
 const ORG_TYPE = 'NewsMediaOrganization';
 const LOGO = () => ({ '@type': 'ImageObject', url: `${config.siteUrl}/assets/img/logo.png`, width: 512, height: 512 });
 const abs = (p) => config.siteUrl + p;
+/**
+ * A site's other names, for the name a search engine shows above its results. The short name comes first. The site's
+ * own address comes last, in lower case: Google asks for it there, as what to show if it will not show a name.
+ */
+const otherNames = (origin) => [SITE_NAME, new URL(origin).hostname];
 
 /**
  * The publisher, described in full on the front page and the About page, and referred to by its @id elsewhere.
@@ -86,7 +91,7 @@ export function webPage({ type = 'WebPage', path, name, crumb = name, descriptio
       { '@type': type, '@id': `${url}#webpage`, url, name, description, inLanguage: 'en-MY', isPartOf: { '@id': siteId }, publisher: publisherRef(), ...extra },
       ...(trail.length > 1 ? [breadcrumbs(trail, origin)] : []),
       ...nodes,
-      ...(here ? [] : [{ '@type': 'WebSite', '@id': siteId, url: `${origin}/`, name: BRAND, alternateName: SITE_NAME, publisher: publisherRef(), ...site }]),
+      ...(here ? [] : [{ '@type': 'WebSite', '@id': siteId, url: `${origin}/`, name: BRAND, alternateName: otherNames(origin), publisher: publisherRef(), ...site }]),
       ...(settings ? [organization(settings)] : []),
     ],
   };
@@ -469,7 +474,7 @@ export function homePage({ lead: leadStory, brief = [], explainers = [], edit = 
   const ld = {
     '@context': 'https://schema.org',
     '@graph': [
-      { '@type': 'WebSite', '@id': WEBSITE_ID(), name: BRAND, alternateName: SITE_NAME, url: config.siteUrl, description: SITE_DESCRIPTION, inLanguage: 'en-MY', publisher: { '@id': ORG_ID() } },
+      { '@type': 'WebSite', '@id': WEBSITE_ID(), name: BRAND, alternateName: otherNames(config.siteUrl), url: config.siteUrl, description: SITE_DESCRIPTION, inLanguage: 'en-MY', publisher: { '@id': ORG_ID() } },
       organization(settings),
     ],
   };
@@ -528,10 +533,12 @@ function scamHelpStrip() {
   // lawyer who signed the page off has read them.
   const live = liveLangs();
   if (!live.length) return '';
+  // Each line is written on a line of its own, with a space before its arrow, so that software which takes the
+  // tags out joins no two words. The links are laid out as rows, so the spaces show nowhere.
   return html`<aside class="wrap sos-strip" aria-label="Scam first aid">${live.map((l) => {
     const p = SCAM_PAGES[l];
-    return html`<a href="${scamLink(p.path)}"${l === 'en' ? '' : raw(` lang="${SCAM_LANG[l]}" hreflang="${SCAM_LANG[l]}"`)}><span class="sq sq--ink" aria-hidden="true"></span><b>${p.teaser.lead}</b> <span>${p.teaser.line}</span><span class="sos-strip__arrow" aria-hidden="true">→</span></a>`;
-  })}</aside>`;
+    return html`\n<a href="${scamLink(p.path)}"${l === 'en' ? '' : raw(` lang="${SCAM_LANG[l]}" hreflang="${SCAM_LANG[l]}"`)}><span class="sq sq--ink" aria-hidden="true"></span><b>${p.teaser.lead}</b> <span>${p.teaser.line}</span> <span class="sos-strip__arrow" aria-hidden="true">→</span></a>`;
+  })}\n</aside>`;
 }
 
 function pager(path, page, hasMore) {
@@ -942,15 +949,16 @@ function pageHead({ label = '', title, intro = '', sq = 'ink' }) {
 /**
  * A Swiss two-column row: a small label on the left, content on the right.
  * `inHeading` puts the label inside the heading, for a label that is part of what the heading means ("Step 1",
- * then "Call 997"). A reader who moves through the page by its headings then hears both.
+ * then "Call 997"). A reader who moves through the page by its headings then hears both, and so does software that
+ * reads the page: a colon that is not drawn sits between the two, so the heading reads "Step 1: Call 997".
  * A row whose heading says it all has no label.
  */
 export function row({ label = '', heading, id, body, cls = '', inHeading = false }) {
   return html`<section class="row ${cls}" aria-labelledby="${id}">
     <div class="wrap row__grid">
       <div class="row__label">${inHeading
-        ? html`<h2 class="row__h" id="${id}"><span class="label label--quiet">${label}</span> ${heading}</h2>`
-        : html`${label ? html`<p class="label label--quiet">${label}</p>` : ''}<h2 class="row__h" id="${id}">${heading}</h2>`}</div>
+        ? html`<h2 class="row__h" id="${id}"><span class="label label--quiet">${label}</span><span class="vh">:</span> ${heading}</h2>`
+        : html`${label ? html`<p class="label label--quiet">${label}</p>\n` : ''}<h2 class="row__h" id="${id}">${heading}</h2>`}</div>
       <div class="row__body">${body}</div>
     </div>
   </section>`;

@@ -30,7 +30,9 @@ test('article text renderer escapes HTML and only links http(s) or site paths', 
   assert.ok(out.includes('&lt;b&gt;'));
   assert.ok(out.includes('<a href="https://a.test" rel="noopener">ok</a>'));
   assert.ok(!out.includes('href="javascript'));
-  assert.ok(out.includes('<ul><li>one</li><li>two</li></ul>'));
+  // Each item of a list is on a line of its own, so taking the tags out does not join "one" to "two".
+  assert.ok(out.includes('<ul>\n<li>one</li>\n<li>two</li>\n</ul>'));
+  assert.match(out.replace(/<[^>]+>/g, ''), /\bone\s+two\b/);
 });
 
 test('fitSentences keeps whole sentences and does not split citations', () => {
@@ -291,6 +293,21 @@ test('the scam help page carries the same steps, numbers and links in both langu
   assert.notEqual(en.site.path, ms.site.path);
 });
 
+test('a date for search engines is written in Malaysia time, so its day is the day readers are shown', async () => {
+  const { isoLocal } = await import('../src/format.js');
+  const { dayIn } = await import('../src/analytics.js');
+  // Half past six in the evening in UTC is already the next day in Kuala Lumpur. Written in UTC, the day would be wrong.
+  assert.equal(isoLocal('2026-12-05T18:30:00.000Z'), '2026-12-06T02:30:00+08:00');
+  assert.equal(isoLocal('2026-12-05T07:49:17.238Z'), '2026-12-05T15:49:17+08:00');
+  assert.equal(isoLocal('2026-12-31T16:00:00.000Z'), '2027-01-01T00:00:00+08:00');
+  for (const at of ['2026-12-05T18:30:00.000Z', '2026-12-05T15:59:59.999Z', '2026-12-05T16:00:00.000Z', '2026-02-28T20:00:00.000Z']) {
+    assert.equal(isoLocal(at).slice(0, 10), dayIn(config.timezone, new Date(at)), at);
+    assert.equal(new Date(isoLocal(at)).getTime(), Math.floor(new Date(at).getTime() / 1000) * 1000, `${at}: the same moment, to the second`);
+  }
+  assert.equal(isoLocal(''), '');
+  assert.equal(isoLocal('not a date'), '');
+});
+
 test('the about-and-privacy page sits under its own page, and the page links to sections of it that exist', () => {
   for (const lang of scam.LANGS) {
     const page = scam.PAGES[lang];
@@ -302,7 +319,7 @@ test('the about-and-privacy page sits under its own page, and the page links to 
     const internal = [...JSON.stringify(page).matchAll(/\]\((\/[^)]*)\)/g)].map((m) => m[1]);
     assert.deepEqual(internal.map((href) => href.split('#')[0]), internal.map(() => page.site.path), `${lang}: ${internal.join(' ')}`);
     for (const href of internal) assert.ok(anchors.has(href.split('#')[1]), `${lang}: ${href} points at a section`);
-    assert.deepEqual(internal.map((href) => href.split('#')[1]).sort(), ['privacy', 'who']);
+    assert.deepEqual(internal.map((href) => href.split('#')[1]).sort(), ['checked', 'privacy', 'who']);
     // The about-and-privacy page does not link back into itself or anywhere else on the site.
     assert.doesNotMatch(JSON.stringify(page.site), /\]\(\//);
   }
@@ -442,6 +459,28 @@ test('the Bahasa Malaysia sign-off covers the English it was checked against, an
   assert.notEqual(scam.versionOf('en', scam.PAGES, redrawn), scam.contentHash('en'));
   assert.equal(scam.versionOf('ms', scam.PAGES, redrawn), scam.contentHash('ms'));
   assert.notEqual(scam.versionOf('ms', scam.PAGES, { ...cards, ms: null }), scam.contentHash('ms'));
+});
+
+test('the words of a language are fingerprinted on their own, so that they can be dated', () => {
+  for (const lang of scam.LANGS) {
+    assert.match(scam.wordsOf(lang), /^[0-9a-f]{12}$/);
+    assert.equal(scam.wordsOf(lang, structuredClone(scam.PAGES)), scam.wordsOf(lang), 'the same words give the same fingerprint');
+    // The text version covers more than the words, so it is never the fingerprint of the words.
+    assert.notEqual(scam.wordsOf(lang), scam.contentHash(lang));
+  }
+  // A word of the English is corrected. The Bahasa Malaysia has a new text version, and the same words as before.
+  const en = structuredClone(scam.PAGES);
+  en.en.about.change = en.en.about.change.replace('follow them', 'do as they say');
+  assert.notEqual(scam.wordsOf('en', en), scam.wordsOf('en'));
+  assert.notEqual(scam.versionOf('ms', en), scam.contentHash('ms'));
+  assert.equal(scam.wordsOf('ms', en), scam.wordsOf('ms'), 'a correction to the English does not make the Bahasa Malaysia words new');
+  // A word of the Bahasa Malaysia is corrected, on its first-steps page or on its about-and-privacy page.
+  for (const edit of [(p) => { p.about.change += ' '; }, (p) => { p.site.title += '!'; }]) {
+    const ms = structuredClone(scam.PAGES);
+    edit(ms.ms);
+    assert.notEqual(scam.wordsOf('ms', ms), scam.wordsOf('ms'));
+    assert.equal(scam.wordsOf('en', ms), scam.wordsOf('en'));
+  }
 });
 
 test('points for the lawyer are filed under a real section, and a page that cannot be checked is not public', () => {

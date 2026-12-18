@@ -56,9 +56,11 @@ const site = (p, opts) => ask(SITE, p, opts);
 /** Every address a page links to or loads. The canonical and other-language tags in the head name the page itself, and are checked on their own. */
 const hrefs = (markup) => [...markup.replace(/<link rel="(?:canonical|alternate)"[^>]*>/g, '').matchAll(/(?:href|src|action)="([^"]+)"/g)].map((m) => m[1]);
 /** What is allowed on a page at the help address: its own pages, its own files, telephone and mail links, and outside sources. */
-const OWN = /^(#main|\/assets\/|\/scam-help(\/about)?([#?]|$)|\/bantuan-scam(\/tentang)?([#?]|$)|\/scam-help\/feedback$|tel:|mailto:|https:\/\/)/;
+const OWN = /^(#main|\/assets\/|\/favicon\.ico$|\/scam-help(\/about)?([#?]|$)|\/bantuan-scam(\/tentang)?([#?]|$)|\/scam-help\/feedback$|tel:|mailto:|https:\/\/)/;
+/** The files every page loads, whatever it says: the stylesheet, the fonts, the script and the icons. */
+const FILES = /^(#main|\/assets\/|\/favicon\.ico$)/;
 const signOff = (lang) => repo.recordSignoff({
-  page: scam.PAGE, lang, hash: scam.contentHash(lang), signedBy: 'Aisha Rahman',
+  page: scam.PAGE, lang, hash: scam.contentHash(lang), words: scam.wordsOf(lang), signedBy: 'Aisha Rahman',
   signedRole: lang === 'ms' ? 'Peguam Bela dan Peguam Cara Mahkamah Tinggi Malaya' : 'Advocate and Solicitor of the High Court of Malaya',
   languageCheckedBy: lang === 'ms' ? 'Nurul Huda' : '', statement: 'test',
 }, 'Test Editor');
@@ -107,7 +109,7 @@ test('before a sign-off the help address holds nothing, and says nothing from th
     // The answer is a bare "not found". It does not use the page's own words, which nobody has signed, and it leads nowhere.
     assert.match(res.text, /<h1 class="msg__title">Page not found<\/h1>/, p);
     assert.doesNotMatch(res.text, /There is no page at this address|Tiada halaman|Scammed\?|Kena scam\?|997/, p);
-    assert.deepEqual(hrefs(res.text).filter((h) => !/^(#main|\/assets\/)/.test(h)), [], p);
+    assert.deepEqual(hrefs(res.text).filter((h) => !FILES.test(h)), [], p);
     assert.match(res.text, /<meta name="robots" content="noindex, nofollow">/, p);
   }
   assert.equal((await help('/scam-help/count', { method: 'POST', form: { a: 'call', l: 'en' } })).status, 404);
@@ -141,7 +143,7 @@ test('once signed off, the help address shows the page with nothing of the publi
   assert.equal(page.status, 200);
   assert.equal(page.headers['cache-control'], 'no-cache');
   assert.equal(page.headers['set-cookie'], undefined);
-  assert.match(page.text, /<h1 class="sos__title">Scammed\?<br>Do this now\.<\/h1>/);
+  assert.match(page.text, /<h1 class="sos__title">Scammed\? <br>Do this now\.<\/h1>/);
   assert.match(page.text, /<a class="call" href="tel:997" data-count="call">/);
   assert.match(page.text, /Checked by Aisha Rahman, Advocate and Solicitor of the High Court of Malaya\./);
   // Its address, and the address of its share picture, are the help address's own.
@@ -154,7 +156,7 @@ test('once signed off, the help address shows the page with nothing of the publi
   assert.doesNotMatch(page.text, /<a class="wordmark/);
   const footer = page.text.match(/<footer[\s\S]*<\/footer>/)[0];
   assert.match(footer, /<footer class="ft ft--slim ft--alone">/);
-  assert.match(footer, /<nav class="ft__col" aria-label="Scam first aid">\s*<p class="ft__h">Scam first aid<\/p>\s*<a href="\/scam-help" aria-current="page">Scammed\? Do this now<\/a><a href="\/scam-help\/about">About the scam first aid page, and your privacy<\/a>\s*<\/nav>/);
+  assert.match(footer, /<nav class="ft__col" aria-label="Scam first aid">\s*<p class="ft__h">Scam first aid<\/p>\s*<a href="\/scam-help" aria-current="page">Scammed\? Do this now<\/a>\n<a href="\/scam-help\/about">About the scam first aid page, and your privacy<\/a>\s*<\/nav>/);
   assert.doesNotMatch(footer, /Front page|About and standards|Corrections|Malaysian court cases|lawgistics\.my/);
   // Nothing on the page opens or loads anything of the publication's: no feed, no front page, no newsletter, no workspace.
   assert.doesNotMatch(page.text, /feed\.xml|application\/rss\+xml/);
@@ -175,7 +177,9 @@ test('once signed off, the help address shows the page with nothing of the publi
   assert.equal(graph[0].primaryImageOfPage.url, `http://help.site.test${scam.cardPath('en')}`);
   assert.equal(graph[1]['@id'], 'http://help.site.test/scam-help#steps');
   assert.deepEqual(graph[1].step.map((x) => x.url), ['call', 'bank', 'police', 'evidence'].map((id) => `http://help.site.test/scam-help#${id}`));
-  assert.deepEqual(graph[2], { '@type': 'WebSite', '@id': 'http://help.site.test/#website', url: 'http://help.site.test/', name: 'Lawgistics Malaysia', alternateName: 'Lawgistics', publisher: graph[0].publisher, inLanguage: ['en-MY'] });
+  // The site's own address is the last of its other names, in lower case: Google asks for it there, as what to show
+  // above a result if it will not show the name.
+  assert.deepEqual(graph[2], { '@type': 'WebSite', '@id': 'http://help.site.test/#website', url: 'http://help.site.test/', name: 'Lawgistics Malaysia', alternateName: ['Lawgistics', 'help.site.test'], publisher: graph[0].publisher, inLanguage: ['en-MY'] });
   // Bahasa Malaysia is not public, so nothing a search engine reads says there is a page in it.
   assert.equal(graph[0].workTranslation, undefined);
   assert.doesNotMatch(page.text, /og:locale:alternate|ms[-_]MY|bantuan-scam/);
@@ -186,7 +190,7 @@ test('once signed off, the help address shows the page with nothing of the publi
   assert.equal(about.headers['set-cookie'], undefined);
   assert.match(about.text, /<link rel="canonical" href="http:\/\/help\.site\.test\/scam-help\/about">/);
   assert.match(about.text, /<h1 class="sos__title sos__title--about">About the scam first aid page, and your privacy<\/h1>/);
-  assert.match(about.text, /<a href="\/scam-help">Scammed\? Do this now<\/a><a href="\/scam-help\/about" aria-current="page">About the scam first aid page, and your privacy<\/a>/);
+  assert.match(about.text, /<a href="\/scam-help">Scammed\? Do this now<\/a>\n<a href="\/scam-help\/about" aria-current="page">About the scam first aid page, and your privacy<\/a>/);
   for (const h of hrefs(about.text)) assert.match(h, OWN, h);
   assert.doesNotMatch(about.text, /<form|<script src=/);
   // It is filed under the page it is about, at this address: its trail starts at that page, not at the publication.
@@ -202,7 +206,31 @@ test('once signed off, the help address shows the page with nothing of the publi
   assert.equal(card.headers['content-type'], 'image/png');
   assert.equal((await help('/assets/css/site.css')).status, 200);
   assert.equal((await help('/assets/js/scamhelp.js')).status, 200);
-  assert.equal((await help('/favicon.ico')).status, 204);
+  // The page's script is linked at an address that carries its contents' hash, so a browser keeps it for a year and
+  // a changed script still arrives at once. Any other address for it is kept for five minutes.
+  const scriptAt = page.text.match(/<script src="(\/assets\/js\/scamhelp\.js\?v=[0-9a-f]{10})" defer><\/script>/)[1];
+  assert.equal((await help(scriptAt)).headers['cache-control'], 'public, max-age=31536000, immutable');
+  assert.equal((await help('/assets/js/scamhelp.js?v=0000000000')).headers['cache-control'], 'public, max-age=300');
+  assert.equal((await help('/assets/js/scamhelp.js')).headers['cache-control'], 'public, max-age=300');
+  assert.equal((await help('/assets/js/admin.js?v=0000000000')).headers['cache-control'], 'public, max-age=300', 'a file with no hash of its own is never kept for a year');
+  // The stylesheet is linked the same way, on these pages and on the publication's.
+  for (const p of [page, about, await site('/about')]) {
+    const sheetAt = p.text.match(/<link rel="stylesheet" href="(\/assets\/css\/site\.css\?v=[0-9a-f]{10})">/)[1];
+    assert.equal((await help(sheetAt)).headers['cache-control'], 'public, max-age=31536000, immutable');
+  }
+  assert.equal((await help('/assets/css/site.css?v=0000000000')).headers['cache-control'], 'public, max-age=300');
+  // The site's icon is in formats every search engine reads, and the links to it are on the page the front door leads to.
+  assert.match(page.text, /<link rel="icon" href="\/favicon\.ico" sizes="16x16 32x32 48x48">\n<link rel="icon" href="\/assets\/img\/icon-192\.png" type="image\/png" sizes="192x192">\n<link rel="apple-touch-icon" href="\/assets\/img\/apple-touch-icon\.png">/);
+  assert.doesNotMatch(page.text, /favicon\.svg|image\/svg/);
+  const ico = await help('/favicon.ico');
+  assert.equal(ico.status, 200);
+  assert.equal(ico.headers['content-type'], 'image/x-icon');
+  assert.equal(ico.headers['cache-control'], 'public, max-age=86400');
+  for (const p of ['/assets/img/icon-192.png', '/assets/img/apple-touch-icon.png']) {
+    const png = await help(p);
+    assert.equal(png.status, 200, p);
+    assert.equal(png.headers['content-type'], 'image/png', p);
+  }
   assert.equal((await site(`/media/${UPLOAD}`)).status, 200);
   assert.equal((await help(`/media/${UPLOAD}`)).status, 404);
 
@@ -223,7 +251,7 @@ test('nothing else of the publication can be opened at the help address', async 
     // "No page here", in the page's own signed words, with one way on: to the page that is public.
     assert.match(here.text, /<h1 class="msg__title" lang="en-MY">There is no page at this address\.<\/h1>/, p);
     assert.doesNotMatch(here.text, /Tiada halaman|Kena scam/, `${p}: Bahasa Malaysia is not signed off`);
-    assert.deepEqual(hrefs(here.text).filter((h) => !/^(#main|\/assets\/)/.test(h)), ['/scam-help'], p);
+    assert.deepEqual(hrefs(here.text).filter((h) => !FILES.test(h)), ['/scam-help'], p);
     assert.match(here.text, /<meta name="robots" content="noindex, nofollow">/, p);
     assert.doesNotMatch(here.text, /Front page|Search the case library|feed\.xml/, p);
   }
@@ -241,7 +269,7 @@ test('nothing else of the publication can be opened at the help address', async 
   const wrong = await help('/scam-help', { method: 'POST', form: { a: 'yes' } });
   assert.equal(wrong.status, 405);
   assert.match(wrong.text, /<h1 class="msg__title">That action is not available here\.<\/h1>/);
-  assert.deepEqual(hrefs(wrong.text).filter((h) => !/^(#main|\/assets\/)/.test(h)), ['/scam-help']);
+  assert.deepEqual(hrefs(wrong.text).filter((h) => !FILES.test(h)), ['/scam-help']);
 });
 
 test('the two addresses are told apart by the Host header alone', async () => {
@@ -280,7 +308,7 @@ test('an address that cannot be read is "not found" on both sites, not a fault',
     const here = await help(p);
     assert.equal(here.status, 404, p);
     assert.match(here.text, /There is no page at this address\./, p);
-    assert.deepEqual(hrefs(here.text).filter((h) => !/^(#main|\/assets\/)/.test(h)), ['/scam-help'], p);
+    assert.deepEqual(hrefs(here.text).filter((h) => !FILES.test(h)), ['/scam-help'], p);
     const there = await site(p);
     assert.equal(there.status, 404, p);
     assert.match(there.text, /Front page/, p);
@@ -292,7 +320,8 @@ test('a page address typed in capital letters still arrives', async () => {
   const counted = () => q.get('SELECT COUNT(*) AS n FROM events').n;
   const before = counted();
   // A poster may print the address in capitals, and a phone may capitalise what is typed after a full stop.
-  for (const [typed, to] of [['/SCAM', '/scam'], ['/Scam-Help', '/scam-help'], ['/SCAM-HELP/', '/scam-help'], ['/Scam-Help/About', '/scam-help/about'], ['/Scam?utm_source=legal-aid-kl', '/scam?utm_source=legal-aid-kl']]) {
+  // Each goes to its page in one step. The short address in capitals does not stop at the short address on the way.
+  for (const [typed, to] of [['/SCAM', '/scam-help'], ['/Scam-Help', '/scam-help'], ['/SCAM-HELP/', '/scam-help'], ['/Scam-Help/About', '/scam-help/about'], ['/Scam?utm_source=legal-aid-kl', '/scam-help?utm_source=legal-aid-kl']]) {
     const res = await help(typed);
     assert.equal(res.status, 301, typed);
     assert.equal(res.location, to, typed);
@@ -300,13 +329,16 @@ test('a page address typed in capital letters still arrives', async () => {
     assert.equal(res.headers['set-cookie'], undefined, typed);
     assert.equal(res.text, '', typed);
   }
-  assert.equal((await help('/scam')).location, '/scam-help', 'and from there to the page');
+  assert.equal((await help('/scam')).location, '/scam-help', 'as the short address itself does');
   assert.equal((await help('/scam?utm_source=legal-aid-kl')).location, '/scam-help?utm_source=legal-aid-kl', 'with the partner tag still on it');
   assert.equal(counted(), before, 'being sent on is not an open');
-  // The publication's old address for the page is read the same way, and then sends the reader on.
-  const old = await site('/SCAM');
-  assert.equal(old.status, 301);
-  assert.equal(old.location, '/scam');
+  // The publication's old addresses for the page are read the same way, and send the reader to the help address in one step.
+  for (const [typed, to] of [['/SCAM', '/scam-help'], ['/Scam-Help', '/scam-help'], ['/Scam-Help/About', '/scam-help/about'], ['/SCAM?utm_source=legal-aid-kl', '/scam-help?utm_source=legal-aid-kl']]) {
+    const old = await site(typed);
+    assert.equal(old.status, 301, typed);
+    assert.equal(old.location, `http://help.site.test${to}`, typed);
+    assert.equal(old.text, '', typed);
+  }
   assert.equal((await site('/scam')).location, 'http://help.site.test/scam-help');
   // Only these pages' addresses are read this way, only to open them, and only while the page can be opened.
   for (const p of ['/ADMIN', '/About', '/Scam-Help/Count', '/KENA-SCAM', '/Bantuan-Scam', '/Bantuan-Scam/Tentang', scam.cardPath('en').toUpperCase(), '/ROBOTS.TXT']) assert.equal((await help(p)).status, 404, p);
@@ -392,7 +424,7 @@ test('counts are taken at the help address, without a cookie, and say where a re
   const foreign = await help('/scam-help/count', { method: 'POST', form: { a: 'call', l: 'en' }, headers: { origin: 'https://evil.test' } });
   assert.equal(foreign.status, 403);
   assert.match(foreign.text, /<h1 class="msg__title">That request did not come from this site\.<\/h1>/);
-  assert.deepEqual(hrefs(foreign.text).filter((h) => !/^(#main|\/assets\/)/.test(h)), ['/scam-help']);
+  assert.deepEqual(hrefs(foreign.text).filter((h) => !FILES.test(h)), ['/scam-help']);
   // The publication is another site as far as the counts go. Only the page's own address can send one.
   assert.equal((await help('/scam-help/count', { method: 'POST', form: { a: 'call', l: 'en' }, headers: { origin: 'http://site.test' } })).status, 403);
   assert.equal((await help('/scam-help/feedback', { method: 'POST', form: { a: 'no', l: 'en' }, headers: { origin: 'http://site.test' } })).status, 403);
@@ -465,7 +497,7 @@ test('the workspace stays on the publication and shows where the page lives', as
   const preview = await site('/admin/scam-help/preview/en', signedIn);
   assert.equal(preview.status, 200);
   assert.match(preview.text, /<footer class="ft ft--slim ft--alone">/);
-  assert.match(preview.text, /<a href="\/admin\/scam-help\/preview\/en" aria-current="page">Scammed\? Do this now<\/a><a href="\/admin\/scam-help\/preview\/ms" lang="ms-MY" hreflang="ms-MY">Kena scam\? Buat ini sekarang<\/a><a href="\/admin\/scam-help\/preview\/en\/about">About the scam first aid page, and your privacy<\/a>/);
+  assert.match(preview.text, /<a href="\/admin\/scam-help\/preview\/en" aria-current="page">Scammed\? Do this now<\/a>\n<a href="\/admin\/scam-help\/preview\/ms" lang="ms-MY" hreflang="ms-MY">Kena scam\? Buat ini sekarang<\/a>\n<a href="\/admin\/scam-help\/preview\/en\/about">About the scam first aid page, and your privacy<\/a>/);
   assert.match(preview.text, /<a href="\/admin\/scam-help\/preview\/en\/about#privacy">What we record, in full<\/a>/);
   assert.match(preview.text, /<meta name="robots" content="noindex, nofollow">/);
   assert.equal((await site('/admin/scam-help/preview/en/about', signedIn)).status, 200);
@@ -489,9 +521,10 @@ test('each language comes and goes on its own at the help address', async () => 
   assert.match(ms.text, /<html lang="ms-MY">/);
   assert.match(ms.text, /<link rel="canonical" href="http:\/\/help\.site\.test\/bantuan-scam">/);
   for (const page of [en, ms]) {
-    assert.match(page.text, /<link rel="alternate" hreflang="en-MY" href="http:\/\/help\.site\.test\/scam-help">/);
-    assert.match(page.text, /<link rel="alternate" hreflang="ms-MY" href="http:\/\/help\.site\.test\/bantuan-scam">/);
-    assert.match(page.text, /<link rel="alternate" hreflang="x-default" href="http:\/\/help\.site\.test\/scam-help">/);
+    // Each language is named without a country, so a reader of Malay outside Malaysia is offered the Malay page too.
+    assert.deepEqual([...page.text.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)">/g)].map((m) => [m[1], m[2]]), [
+      ['en', 'http://help.site.test/scam-help'], ['ms', 'http://help.site.test/bantuan-scam'], ['x-default', 'http://help.site.test/scam-help'],
+    ]);
     for (const h of hrefs(page.text)) assert.match(h, OWN, h);
   }
   // Each page tells search engines and chat apps about the other. The Bahasa Malaysia page is the one checked against the English.
@@ -506,10 +539,10 @@ test('each language comes and goes on its own at the help address', async () => 
   for (const page of [en, ms]) assert.deepEqual(data(page).at(-1).inLanguage, ['en-MY', 'ms-MY']);
   assert.match(en.text, /<meta property="og:locale" content="en_MY">\n<meta property="og:locale:alternate" content="ms_MY">/);
   assert.match(ms.text, /<meta property="og:locale" content="ms_MY">\n<meta property="og:locale:alternate" content="en_MY">/);
-  assert.equal((await help('/KENA-SCAM')).location, '/kena-scam');
+  assert.equal((await help('/KENA-SCAM')).location, '/bantuan-scam');
   // The footer of the Bahasa Malaysia page is in Bahasa Malaysia, and marks the English page as English.
-  assert.match(ms.text, /<nav class="ft__col" aria-label="Bantuan awal scam">\s*<p class="ft__h">Bantuan awal scam<\/p>\s*<a href="\/scam-help" lang="en-MY" hreflang="en-MY">Scammed\? Do this now<\/a><a href="\/bantuan-scam" aria-current="page">Kena scam\? Buat ini sekarang<\/a><a href="\/bantuan-scam\/tentang">Tentang halaman bantuan awal scam, dan privasi anda<\/a>\s*<\/nav>/);
-  assert.match((await help('/bantuan-scam/tentang')).text, /<a class="sos__lang" href="\/scam-help\/about" lang="en-MY" hreflang="en-MY">English<span aria-hidden="true">→<\/span><\/a>/);
+  assert.match(ms.text, /<nav class="ft__col" aria-label="Bantuan awal scam">\s*<p class="ft__h">Bantuan awal scam<\/p>\s*<a href="\/scam-help" lang="en-MY" hreflang="en-MY">Scammed\? Do this now<\/a>\n<a href="\/bantuan-scam" aria-current="page">Kena scam\? Buat ini sekarang<\/a>\n<a href="\/bantuan-scam\/tentang">Tentang halaman bantuan awal scam, dan privasi anda<\/a>\s*<\/nav>/);
+  assert.match((await help('/bantuan-scam/tentang')).text, /<a class="sos__lang" href="\/scam-help\/about" lang="en-MY" hreflang="en-MY">English <span aria-hidden="true">→<\/span><\/a>/);
   assert.equal((await help('/kena-scam')).location, '/bantuan-scam');
   assert.equal((await site('/kena-scam')).location, 'http://help.site.test/bantuan-scam');
   assert.equal((await site('/bantuan-scam/tentang')).location, 'http://help.site.test/bantuan-scam/tentang');
@@ -517,7 +550,7 @@ test('each language comes and goes on its own at the help address', async () => 
   // "No page here" now shows the way to both, each in its own language.
   const lost = await help('/about');
   assert.match(lost.text, /<h1 class="msg__title" lang="en-MY">There is no page at this address\.<\/h1><p class="msg__p" lang="ms-MY">Tiada halaman di alamat ini\.<\/p>/);
-  assert.deepEqual(hrefs(lost.text).filter((h) => !/^(#main|\/assets\/)/.test(h)), ['/scam-help', '/bantuan-scam']);
+  assert.deepEqual(hrefs(lost.text).filter((h) => !FILES.test(h)), ['/scam-help', '/bantuan-scam']);
   const strip = (await site(scamStory)).text.match(/<aside class="wrap sos-strip".*?<\/aside>/s)[0];
   assert.deepEqual([...strip.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1]), ['http://help.site.test/scam-help', 'http://help.site.test/bantuan-scam']);
 
@@ -541,7 +574,7 @@ test('each language comes and goes on its own at the help address', async () => 
   const lostNow = await help('/scam-help');
   assert.match(lostNow.text, /<h1 class="msg__title" lang="ms-MY">Tiada halaman di alamat ini\.<\/h1>/);
   assert.doesNotMatch(lostNow.text, /There is no page at this address/);
-  assert.deepEqual(hrefs(lostNow.text).filter((h) => !/^(#main|\/assets\/)/.test(h)), ['/bantuan-scam']);
+  assert.deepEqual(hrefs(lostNow.text).filter((h) => !FILES.test(h)), ['/bantuan-scam']);
   assert.match((await site('/about')).text, /<a href="http:\/\/help\.site\.test\/bantuan-scam" lang="ms-MY">Kena scam\? Buat ini sekarang<\/a>/);
   // The privacy notice is in English, so it links to the English account of what the page records, and only while that is public.
   const privacy = (await site('/privacy')).text;
