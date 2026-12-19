@@ -623,13 +623,15 @@ const visibleText = (markup) => markup.replace(/<script[\s\S]*?<\/script>/g, ' '
   .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 /**
  * The places where taking the tags out of a page, and putting nothing where they were, would join two words: a run
- * of tags with text straight against both sides. A tag that belongs inside a sentence (a link, a quotation, a date,
- * emphasis) is not such a place, and neither is the colon that is not drawn after a step's number. A browser draws
- * two blocks apart however the code is written. Software that reads the code does not always.
+ * of tags with text straight against both sides. A browser draws two blocks apart however the code is written.
+ * Software that reads the code, such as a search engine, a feed reader or an AI tool, does not always.
+ * Not such a place: a tag that belongs inside a sentence (a link, a quotation, a date, emphasis), unless it closes one
+ * and opens the next, as two links side by side do; punctuation that belongs to the word before the tags, such as the
+ * colon that is not drawn after a step's number; and a bracket or quotation mark that opens on the word after them.
  */
-const IN_A_SENTENCE = /^(?:<\/?(?:a|q|time|strong|em)\b[^>]*>)+$/;
-const joinedWords = (page) => [...page.slice(page.indexOf('<body')).replace(/<script[\s\S]*?<\/script>/g, ' ').matchAll(/[^\s<>]((?:<[^>]+>)+)(?=[^\s<>])/g)]
-  .filter((m) => !IN_A_SENTENCE.test(m[1]) && m[1] !== '</span><span class="vh">')
+const IN_A_SENTENCE = (run) => /^(?:<\/?(?:a|q|time|strong|em)\b[^>]*>)+$/.test(run) && !/<\/[^>]+><[^/]/.test(run);
+const joinedWords = (page) => [...page.slice(page.indexOf('<body')).replace(/<script[\s\S]*?<\/script>/g, ' ').matchAll(/([^\s<>])((?:<[^>]+>)+)(?=([^\s<>]))/g)]
+  .filter((m) => !IN_A_SENTENCE(m[2]) && !/[.,;:!?)\]}”’»]/.test(m[3]) && !/[(\[{“‘«]/.test(m[1]))
   .map((m) => m[0]);
 /** A published story on the scams desk, made in the first test below. */
 let scamStory = '';
@@ -1557,4 +1559,78 @@ test('unknown pages and wrong methods fail cleanly', async () => {
   assert.equal((await post('/about', {})).status, 405);
   assert.equal((await get('/assets/../src/config.js')).status, 404);
   assert.equal((await get('/media/..%2F..%2Fpackage.json')).status, 404);
+});
+
+test('no page of the publication runs two words together when its tags are taken out', async () => {
+  // The check catches two links side by side, and a heading run into the list under it. It passes a link inside a
+  // sentence, punctuation straight after a tag and a bracket straight before one.
+  assert.deepEqual(joinedWords('<body><nav><a href="/a">One</a><a href="/b">Two</a></nav>\n<h3>Desks</h3><ul><li>Work</li></ul>'), ['e</a><a href="/b">', 's</h3><ul><li>']);
+  assert.deepEqual(joinedWords('<body><p>Read <a href="/x">the notice</a>, then <em>call</em> (<a href="/y">here</a>).</p>\n<h2>Can they<span class="qm">?</span></h2>'), []);
+
+  // Every kind of page shows: a confirmed workshop with a presenter's note, and open legal help. Both are put back
+  // afterwards.
+  let res = await adminPost('/admin/workshops', { title: 'Tenancy deposits in practice', summary: 'A confirmed session.' });
+  const wid = Number(/\/admin\/workshops\/(\d+)/.exec(res.location)[1]);
+  await adminPost(`/admin/workshops/${wid}`, {
+    title: 'Tenancy deposits in practice', summary: 'A confirmed session.', presenter: 'B. Presenter', presenter_bio: 'Practises tenancy law.',
+    scope: 'Deposits and deductions.', description: 'What a deposit covers.\n\nWhat it does not.', starts_at_local: '2099-02-14T10:00',
+    duration_minutes: '90', price_myr: '30', capacity: '20', delivery: 'Live online', delivery_details: 'Zoom', payment_instructions: 'Bank transfer.',
+  });
+  assert.equal((await adminPost(`/admin/workshops/${wid}/status`, { status: 'confirmed', confirm: '1' })).status, 303);
+  const workshop = repo.getWorkshop(wid).slug;
+  const helpKeys = ['help_enabled', 'help_recipient', 'help_connection'];
+  const helpBefore = Object.fromEntries(helpKeys.map((k) => [k, repo.allSettings()[k] || '']));
+  repo.setSetting('help_enabled', '1');
+  repo.setSetting('help_recipient', 'The editor of Lawgistics Malaysia. Not a law firm.');
+  repo.setSetting('help_connection', 'The editor works for Lawgistics.');
+  try {
+    // The pages a reader can reach: every link from the front page on, and every address in the sitemap.
+    const skip = (p) => /^\/(admin|assets|media)\b/.test(p) || /\.(xml|png|jpe?g|ico|txt|json|webmanifest|svg|css|js)(\?|$)/.test(p);
+    const queue = ['/', ...[...(await reader('/sitemap.xml')).text.matchAll(/<loc>http:\/\/site\.test([^<]*)<\/loc>/g)].map((m) => m[1] || '/')];
+    const seen = new Set(queue);
+    const pages = [];
+    while (queue.length) {
+      const p = queue.shift();
+      const r = await reader(p);
+      if (r.status !== 200 || !(r.headers.get('content-type') || '').includes('text/html')) continue;
+      pages.push([p, r.text]);
+      for (const m of r.text.matchAll(/href="(\/[^"#]*)/g)) {
+        const h = m[1].replace(/&amp;/g, '&');
+        if (h.startsWith('//') || skip(h) || seen.has(h)) continue;
+        seen.add(h);
+        queue.push(h);
+      }
+    }
+    const found = pages.map(([p]) => p);
+    for (const p of ['/', '/explained', '/can-they-do-that', '/court-edit', '/for-lawyers', '/newsletter', '/workshops', `/workshops/${workshop}`, '/workshops/know-your-rights-at-work', '/legal-help', '/about', '/privacy', '/corrections']) {
+      assert.ok(found.includes(p), `${p} was reached`);
+    }
+    for (const kind of [/^\/topics\/[a-z-]+$/, /^\/explained\/[a-z0-9-]+$/, /^\/can-they-do-that\/[a-z0-9-]+$/]) assert.ok(found.some((p) => kind.test(p)), `a page like ${kind} was reached`);
+    // The pages no link reaches: not found, the newsletter's own pages, and each form sent back with problems or
+    // answered. Unsubscribing comes last, because it changes the subscriber whose pages are shown.
+    const token = encodeURIComponent(q.get("SELECT token FROM subscribers WHERE status = 'subscribed' ORDER BY id LIMIT 1").token);
+    const more = [
+      ['not found', await reader('/no-such-page'), 404],
+      ['confirm with a wrong link', await reader('/newsletter/confirm?token=not-a-token'), 404],
+      ['preferences', await reader(`/newsletter/preferences?token=${token}`), 200],
+      ['unsubscribe', await reader(`/newsletter/unsubscribe?token=${token}`), 200],
+      ['newsletter with problems', await post('/newsletter/subscribe', {}), 422],
+      ['for lawyers with problems', await post('/newsletter/subscribe', { src: '/for-lawyers' }), 422],
+      ['workshop interest with problems', await post('/workshops/interest', {}), 422],
+      ['booking with problems', await post(`/workshops/${workshop}/book`, {}), 422],
+      ['legal help with problems', await post('/legal-help', {}), 422],
+      ['subscribed', await post('/newsletter/subscribe', { email: 'joins@mail.test', consent: '1' }), 200],
+      ['interest registered', await post('/workshops/interest', { email: 'joins@mail.test', consent: '1' }), 200],
+      ['booking requested', await post(`/workshops/${workshop}/book`, { name: 'Reader Three', email: 'joins@mail.test', consent: '1' }), 200],
+      ['enquiry received', await post('/legal-help', { name: 'Reader', email: 'joins@mail.test', message: 'I need help with a tenancy deposit please.', consent_contact: '1' }), 200],
+      ['preferences saved', await post(`/newsletter/preferences?token=${token}`, {}), 200],
+      ['unsubscribed', await post(`/newsletter/unsubscribe?token=${token}`, {}), 200],
+    ];
+    for (const [label, r, status] of more) assert.equal(r.status, status, label);
+    assert.match(pages.find(([p]) => p === `/workshops/${workshop}`)[1], /Practises tenancy law\./);
+    for (const [label, text] of [...pages, ...more]) assert.deepEqual(joinedWords(typeof text === 'string' ? text : text.text), [], label);
+  } finally {
+    for (const k of helpKeys) repo.setSetting(k, helpBefore[k]);
+    await adminPost(`/admin/workshops/${wid}/status`, { status: 'hidden' });
+  }
 });

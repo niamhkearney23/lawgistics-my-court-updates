@@ -143,7 +143,7 @@ ${standalone
   <div class="wrap mh__main">
     ${wordmark()}
     <nav class="mh__nav" aria-label="Sections">
-      ${NAV.map(([href, label]) => html`<a href="${href}"${here(href)}>${label}</a>`)}
+      ${NAV.map(([href, label]) => html`<a href="${href}"${here(href)}>${label}</a>\n`)}
     </nav>
   </div>
 </header>`}
@@ -207,7 +207,7 @@ ${standalone
     ${desks.length
       ? html`<nav class="ft__col" aria-label="Desks">
       <p class="ft__h">Desks</p>
-      ${desks.map((slug) => html`<a href="/topics/${slug}">${TOPIC_BY_SLUG[slug]?.name || slug}</a>`)}
+      ${desks.map((slug) => html`<a href="/topics/${slug}">${TOPIC_BY_SLUG[slug]?.name || slug}</a>\n`)}
     </nav>`
       : ''}
     <nav class="ft__col" aria-label="Lawgistics">
@@ -237,6 +237,6 @@ export function errorList(problems) {
   if (!problems || !problems.length) return '';
   return html`<div class="alert alert--err" role="alert" tabindex="-1">
     <p><strong>${problems.length === 1 ? 'Please fix this:' : 'Please fix these:'}</strong></p>
-    <ul>${problems.map((p) => html`<li>${p}</li>`)}</ul>
+    <ul>${problems.map((p) => html`<li>${p}</li>\n`)}</ul>
   </div>`;
 }

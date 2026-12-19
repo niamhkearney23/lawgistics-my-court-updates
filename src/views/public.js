@@ -232,7 +232,7 @@ function metaLine(a, { reading = true } = {}) {
 }
 
 function readMore(href, label) {
-  return html`<a class="more" href="${href}"><span>${label}</span><span class="more__arrow" aria-hidden="true">→</span></a>`;
+  return html`<a class="more" href="${href}"><span>${label}</span>\n<span class="more__arrow" aria-hidden="true">→</span></a>`;
 }
 
 /* ---------- forms ---------- */
@@ -255,7 +255,7 @@ function audienceField({ name, value = '', idPrefix, compact = false, allowNone 
       <label for="${idPrefix}-aud">I am reading as <span class="hint">Optional</span></label>
       <select class="input select" id="${idPrefix}-aud" name="${name}">
         <option value="">Prefer not to say</option>
-        ${Object.entries(AUDIENCES).map(([k, label]) => html`<option value="${k}"${selected(value === k)}>${label}</option>`)}
+        ${Object.entries(AUDIENCES).map(([k, label]) => html`<option value="${k}"${selected(value === k)}>${label}</option>\n`)}
       </select>
     </div>`;
   }
@@ -288,7 +288,8 @@ export function newsletterForm({ values = {}, problems = [], src = '/', mode = '
       : ''}
     ${audienceField({ name: 'audience', value: values.audience, idPrefix, compact: mode !== 'full', allowNone: true })}
     <label class="check"><input type="checkbox" name="consent" value="1" required${checked(values.consent)}> <span>${CONSENT_NEWSLETTER} <a href="/privacy">Privacy notice</a>.</span></label>
-    <p class="form__submit"><button class="btn btn--ink" type="submit">Subscribe</button><span class="hint">Free. Unsubscribe in one click.</span></p>
+    <p class="form__submit"><button class="btn btn--ink" type="submit">Subscribe</button>
+      <span class="hint">Free. Unsubscribe in one click.</span></p>
   </form>`;
 }
 
@@ -305,7 +306,7 @@ function newsletterFeature({ src, idPrefix, latest = [] }) {
       <div class="nl__more">
         <p class="nl__anatomy">Every explainer gives you <b>the decision</b>, in plain words; <b>why it matters</b>, and to whom; and <b>its limits</b>, what it does not decide.</p>
         ${latest.length
-          ? html`<div class="nl__recent"><p class="label label--quiet">Recently explained</p><ul>${latest.map((a) => html`<li><a href="${articleUrl(a)}">${a.title}</a></li>`)}</ul></div>`
+          ? html`<div class="nl__recent"><p class="label label--quiet">Recently explained</p><ul>${latest.map((a) => html`<li><a href="${articleUrl(a)}">${a.title}</a></li>\n`)}</ul></div>`
           : ''}
       </div>
     </div>
@@ -385,7 +386,7 @@ function ctdtSection(items) {
   return html`<section class="ctdt" aria-labelledby="ctdt-h">
     <div class="wrap ctdt__head">
       <p class="label"><span class="sq sq--cobalt" aria-hidden="true"></span>A Lawgistics series</p>
-      <h2 class="ctdt__title" id="ctdt-h">Can they<br>do that<span class="ctdt__qm">?</span></h2>
+      <h2 class="ctdt__title" id="ctdt-h">Can they<br>\ndo that<span class="ctdt__qm">?</span></h2>
       <div class="ctdt__intro">
         <p>Everyday questions about work, home, money and family, answered with the law as it generally stands.</p>
         <p class="ctdt__note"><span class="sq sq--cobalt" aria-hidden="true"></span>Every answer uses a made-up situation. None is a report of a real case.</p>
@@ -394,7 +395,7 @@ function ctdtSection(items) {
     </div>
     <div class="wrap ctdt__body${rest.length ? '' : ' ctdt__body--solo'}">
       <a class="cq-hero" href="${articleUrl(hero)}">
-        <span class="cq-hero__top">${hero.series_no ? html`<span>No. ${seriesNo(hero)}</span>` : html`<span></span>`}<span>${topicName(hero.topic)}</span></span>
+        <span class="cq-hero__top">${hero.series_no ? html`<span>No. ${seriesNo(hero)}</span>` : html`<span></span>`}\n<span>${topicName(hero.topic)}</span></span>
         <span class="cq-hero__glyph" aria-hidden="true">?</span>
         ${hero.hook ? html`<span class="cq-hero__hook">${hero.hook}</span>` : ''}
         <h3 class="cq-hero__q">${hero.title}</h3>
@@ -404,7 +405,7 @@ function ctdtSection(items) {
         ? html`<ol class="cq-list" aria-label="More questions">${rest.map((a) => html`<li class="cq">
             <a class="cq__link" href="${articleUrl(a)}">
               <span class="cq__mark" aria-hidden="true">?</span>
-              <span class="cq__meta">${a.series_no ? html`<span>No. ${seriesNo(a)}</span>` : ''}<span>${topicName(a.topic)}</span></span>
+              <span class="cq__meta">${a.series_no ? html`<span>No. ${seriesNo(a)}</span>` : ''}\n<span>${topicName(a.topic)}</span></span>
               <h3 class="cq__q">${a.title}</h3>
             </a>
           </li>`)}</ol>`
@@ -425,16 +426,17 @@ function outcomeKind(text = '') {
 function ledgerRows(items, { compact = false } = {}) {
   return html`<table class="ledger${compact ? ' ledger--compact' : ''}">
     <caption class="vh">Recent decisions in the Lawgistics case library</caption>
-    <thead><tr><th scope="col">Decided</th><th scope="col">Court</th><th scope="col">Decision</th><th scope="col">Outcome</th></tr></thead>
+    <thead><tr><th scope="col">Decided</th>\n<th scope="col">Court</th>\n<th scope="col">Decision</th>\n<th scope="col">Outcome</th></tr></thead>
     <tbody>
       ${items.map((d) => {
         const [court, place] = d.court.split(/,\s*/);
         return html`<tr>
           <td class="ledger__date"><span class="ledger__k">Decided </span>${d.decidedIso ? html`<time datetime="${d.decidedIso}">${fmtDate(d.decidedIso)}</time>` : d.decided}</td>
-          <td class="ledger__court"><span>${court}</span>${place ? html`<span class="ledger__place">${place}</span>` : ''}</td>
+          <td class="ledger__court"><span>${court}</span>${place ? html`<span class="ledger__place"><span class="ledger__sep">, </span>${place}</span>` : ''}</td>
           <td class="ledger__dec">
-            <a href="${d.url}"><span class="ledger__head">${d.headline || d.title}</span><span class="ledger__case">${d.title}</span></a>
-            ${d.areas.length ? html`<span class="ledger__areas">${d.areas.map((ar) => html`<a href="${areaUrl(ar)}">${ar}</a>`)}</span>` : ''}
+            <a href="${d.url}"><span class="ledger__head">${d.headline || d.title}</span>
+            <span class="ledger__case">${d.title}</span></a>
+            ${d.areas.length ? html`<span class="ledger__areas">${d.areas.map((ar) => html`<a href="${areaUrl(ar)}">${ar}</a>\n`)}</span>` : ''}
           </td>
           <td class="ledger__out"><span class="oc oc--${outcomeKind(d.outcome)}">${d.outcome}</span></td>
         </tr>`;
@@ -452,8 +454,8 @@ function courtEditSection(edit, stats) {
         <h2 class="edit__title" id="edit-h">The Court Edit</h2>
         <p class="edit__intro">Recent High Court, Court of Appeal and Federal Court civil decisions from the Lawgistics case library. Each summary there is checked against the full judgment.</p>
         <dl class="edit__stats">
-          <div><dt>Decisions in the library</dt><dd>${stats.count}</dd></div>
-          ${stats.latestAdded ? html`<div><dt>Last added</dt><dd>${fmtDayMonth(stats.latestAdded)}</dd></div>` : ''}
+          <div><dt>Decisions in the library</dt>\n<dd>${stats.count}</dd></div>
+          ${stats.latestAdded ? html`<div><dt>Last added</dt>\n<dd>${fmtDayMonth(stats.latestAdded)}</dd></div>` : ''}
         </dl>
         ${readMore(config.libraryUrl, 'Search the library')}
       </header>
@@ -466,7 +468,7 @@ function deskIndex(topics, current = '') {
   if (!topics.length) return '';
   return html`<nav class="wrap desk-index" aria-labelledby="desks-h">
     <h2 class="label" id="desks-h"><span class="sq sq--ink" aria-hidden="true"></span>Desks</h2>
-    <ul class="desk-index__list">${topics.map((slug) => html`<li><a href="/topics/${slug}"${slug === current ? raw(' aria-current="page"') : ''}>${topicName(slug)}</a></li>`)}</ul>
+    <ul class="desk-index__list">${topics.map((slug) => html`<li><a href="/topics/${slug}"${slug === current ? raw(' aria-current="page"') : ''}>${topicName(slug)}</a></li>\n`)}</ul>
   </nav>`;
 }
 
@@ -544,8 +546,8 @@ function scamHelpStrip() {
 function pager(path, page, hasMore) {
   if (page <= 1 && !hasMore) return '';
   return html`<nav class="wrap pager" aria-label="Pages">
-    ${page > 1 ? html`<a class="more more--back" href="${path}${page > 2 ? `?page=${page - 1}` : ''}" rel="prev"><span class="more__arrow" aria-hidden="true">←</span><span>Newer</span></a>` : html`<span></span>`}
-    ${hasMore ? html`<a class="more" href="${path}?page=${page + 1}" rel="next"><span>Older</span><span class="more__arrow" aria-hidden="true">→</span></a>` : ''}
+    ${page > 1 ? html`<a class="more more--back" href="${path}${page > 2 ? `?page=${page - 1}` : ''}" rel="prev"><span class="more__arrow" aria-hidden="true">←</span>\n<span>Newer</span></a>` : html`<span></span>`}
+    ${hasMore ? html`<a class="more" href="${path}?page=${page + 1}" rel="next"><span>Older</span>\n<span class="more__arrow" aria-hidden="true">→</span></a>` : ''}
   </nav>`;
 }
 
@@ -555,7 +557,7 @@ export function listingPage({ path, title, seoTitle = '', description = '', intr
     head = html`<header class="ph-head ph-head--ctdt">
       <div class="wrap ph-head__grid">
         <p class="label label--light"><span class="sq sq--paper" aria-hidden="true"></span>A Lawgistics series</p>
-        <h1 class="ph-head__title">Can they<br>do that<span class="ctdt__qm">?</span></h1>
+        <h1 class="ph-head__title">Can they<br>\ndo that<span class="ctdt__qm">?</span></h1>
         <div class="ph-head__intro"><p>${intro}</p></div>
         <span class="ph-head__glyph" aria-hidden="true">?</span>
       </div>
@@ -675,7 +677,7 @@ export function forLawyersPage({ edit = [], stats = {}, values = {}, problems = 
       ${latest.length
         ? row({
             label: 'Explained', heading: 'How we explain decisions to the public', id: 'fl-explained',
-            body: html`<ul class="fl-latest">${latest.map((a) => html`<li>${marker(a, { context: false })}<a href="${articleUrl(a)}">${a.title}</a></li>`)}</ul>
+            body: html`<ul class="fl-latest">${latest.map((a) => html`<li>${marker(a, { context: false })}\n<a href="${articleUrl(a)}">${a.title}</a></li>\n`)}</ul>
               <p class="row__more">${readMore('/explained', 'All court updates, explained')}</p>`,
           })
         : ''}
@@ -774,19 +776,19 @@ export function articlePage({ article: a, sources, revisions, related, preview =
 
   const sections = [
     ['what', labels.what, ctdt
-      ? html`<p class="note">An invented example used to explain the law. The people and events are not real.</p><div class="prose">${raw(renderText(a.what_happened))}</div>`
+      ? html`<p class="note">An invented example used to explain the law. The people and events are not real.</p>\n<div class="prose">${raw(renderText(a.what_happened))}</div>`
       : html`<div class="prose">${raw(renderText(a.what_happened))}</div>`],
     ['decision', decisionLabel, html`<div class="prose">${raw(renderText(a.decision))}</div>`],
     record.length
       ? ['record', 'The record', html`<p class="note">What was claimed is not the same as what a court found. Each line is labelled.</p>
-          <ul class="record">${record.map((r) => html`<li class="record__item record__item--${r.type}"><span class="record__type">${RECORD_TYPES[r.type]}</span><span class="record__text">${r.text}</span></li>`)}</ul>`]
+          <ul class="record">${record.map((r) => html`<li class="record__item record__item--${r.type}"><span class="record__type">${RECORD_TYPES[r.type]}</span>\n<span class="record__text">${r.text}</span></li>\n`)}</ul>`]
       : null,
     ['why', labels.why, html`<div class="prose">${raw(renderText(a.why_it_matters))}</div>`],
     ['limits', labels.limits, html`<div class="limits prose">${raw(renderText(a.limits))}</div>`],
     ['sources', 'Sources', html`${secondary && !ctdt ? html`<p class="alert alert--note"><strong>A limit on this report.</strong> It relies on secondary coverage of the case. We have not been able to read the judgment itself, so details may be incomplete.</p>` : ''}
-      <ul class="sources">${sources.map((s) => html`<li><span class="sources__type">${SOURCE_TYPES[s.source_type]?.label || 'Source'}</span>${s.url ? html`<a href="${s.url}" rel="noopener">${s.title}</a>` : html`<span>${s.title}</span>`}</li>`)}</ul>`],
+      <ul class="sources">${sources.map((s) => html`<li><span class="sources__type">${SOURCE_TYPES[s.source_type]?.label || 'Source'}</span>\n${s.url ? html`<a href="${s.url}" rel="noopener">${s.title}</a>` : html`<span>${s.title}</span>`}</li>\n`)}</ul>`],
     revisions.length
-      ? ['revisions', 'Corrections and updates', html`<ul class="sources">${revisions.map((r) => html`<li><span class="sources__type">${r.kind === 'correction' ? 'Correction' : 'Update'}, <time datetime="${r.created_at}">${fmtDate(r.created_at)}</time></span><span>${r.note}</span></li>`)}</ul>`]
+      ? ['revisions', 'Corrections and updates', html`<ul class="sources">${revisions.map((r) => html`<li><span class="sources__type">${r.kind === 'correction' ? 'Correction' : 'Update'}, <time datetime="${r.created_at}">${fmtDate(r.created_at)}</time></span>\n<span>${r.note}</span></li>\n`)}</ul>`]
       : null,
   ].filter(Boolean);
 
@@ -834,9 +836,9 @@ export function articlePage({ article: a, sources, revisions, related, preview =
           ${a.case_name ? html`<div><dt>Case</dt> <dd><i>${a.case_name}</i></dd></div>` : ''}
           ${a.case_ref ? html`<div><dt>Reference</dt> <dd>${a.case_ref}</dd></div>` : ''}
           ${a.decision_date ? html`<div><dt>Decided</dt> <dd><time datetime="${a.decision_date}">${fmtDate(a.decision_date)}</time></dd></div>` : ''}
-          ${stage ? html`<div><dt>Stage</dt> <dd><strong class="${stage.open ? 'stage stage--open' : 'stage'}">${stage.label}</strong><span class="casefile__note">${stage.note}</span></dd></div>` : ''}
+          ${stage ? html`<div><dt>Stage</dt> <dd><strong class="${stage.open ? 'stage stage--open' : 'stage'}">${stage.label}</strong>\n<span class="casefile__note">${stage.note}</span></dd></div>` : ''}
         </dl>
-        ${librarySource ? html`<p class="casefile__more"><a href="${librarySource.url}">Full case summary for lawyers<span class="vh"> (in the case library)</span><span aria-hidden="true"> ↗</span></a><span class="casefile__note">Judges, legislation and reasoning, in the case library.</span></p>` : ''}
+        ${librarySource ? html`<p class="casefile__more"><a href="${librarySource.url}">Full case summary for lawyers<span class="vh"> (in the case library)</span><span aria-hidden="true"> ↗</span></a>\n<span class="casefile__note">Judges, legislation and reasoning, in the case library.</span></p>` : ''}
       </div>`;
 
   const body = html`<article class="story${ctdt ? ' story--ctdt' : ''}">
@@ -845,7 +847,7 @@ export function articlePage({ article: a, sources, revisions, related, preview =
     <div class="wrap story__body">
       <aside class="story__aside">
         ${aside}
-        <nav class="toc" aria-label="On this page"><p class="toc__h">On this page</p>${sections.map(([id, label]) => html`<a href="#${id}">${label}</a>`)}</nav>
+        <nav class="toc" aria-label="On this page"><p class="toc__h">On this page</p>\n${sections.map(([id, label]) => html`<a href="#${id}">${label}</a>\n`)}</nav>
       </aside>
       <div class="story__main">
         ${!ctdt && stage?.open ? html`<p class="alert alert--stage"><strong>${stage.label}.</strong> ${stage.note}</p>` : ''}
@@ -859,7 +861,7 @@ export function articlePage({ article: a, sources, revisions, related, preview =
     </div>
     ${related.length
       ? html`<section class="rel" aria-labelledby="rel-h"><div class="wrap">
-          <header class="sechead sechead--row"><h2 class="sechead__title sechead__title--sm" id="rel-h">Keep reading</h2>${t && !preview ? readMore(`/topics/${t.slug}`, `More on ${t.name}`) : ''}</header>
+          <header class="sechead sechead--row"><h2 class="sechead__title sechead__title--sm" id="rel-h">Keep reading</h2>\n${t && !preview ? readMore(`/topics/${t.slug}`, `More on ${t.name}`) : ''}</header>
           <ul class="rel__row">${related.map(relatedRow)}</ul>
         </div></section>`
       : ''}
@@ -977,9 +979,9 @@ export function newsletterPage({ values, problems }) {
           <h1 class="nl__title" id="nlp-h">${NEWSLETTER_NAME}</h1>
           <p class="nl__promise">${PROMISE}</p>
           <dl class="terms">
-            <div><dt>What you get</dt><dd>The court updates and explainers we publish, selected and summarised so you can read them in a few minutes.</dd></div>
-            <div><dt>How often</dt><dd>When there is something useful to say. We will not email you every day.</dd></div>
-            <div><dt>What you will not get</dt><dd>Legal advice, sales pressure, or your address passed to anyone else.</dd></div>
+            <div><dt>What you get</dt>\n<dd>The court updates and explainers we publish, selected and summarised so you can read them in a few minutes.</dd></div>
+            <div><dt>How often</dt>\n<dd>When there is something useful to say. We will not email you every day.</dd></div>
+            <div><dt>What you will not get</dt>\n<dd>Legal advice, sales pressure, or your address passed to anyone else.</dd></div>
           </dl>
         </div>
         <div class="nl__form">${newsletterForm({ values, problems, src: values?.src || '/newsletter', mode: 'full', idPrefix: 'page' })}</div>
@@ -996,7 +998,7 @@ export function messagePage({ path, title, heading, paragraphs = [], action = nu
     body: html`<section class="msg"><div class="wrap msg__inner">
       <span class="sq sq--ink sq--lg" aria-hidden="true"></span>
       <h1 class="msg__title" tabindex="-1">${heading}</h1>
-      ${paragraphs.map((p) => html`<p class="msg__p">${p}</p>`)}
+      ${paragraphs.map((p) => html`<p class="msg__p">${p}</p>\n`)}
       ${extra}
       ${action ? html`<p class="msg__act"><a class="btn btn--ink" href="${action.href}">${action.label}</a></p>` : ''}
     </div></section>`,
@@ -1034,7 +1036,8 @@ export function unsubscribePage({ subscriber }) {
     body: html`${pageHead({ label: NEWSLETTER_NAME, title: 'Unsubscribe?', intro: html`We will stop emailing <strong>${subscriber.email}</strong>.` })}
       <div class="wrap narrow">
         <form class="form" method="post" action="/newsletter/unsubscribe?token=${encodeURIComponent(subscriber.token)}">
-          <p class="form__submit"><button class="btn btn--ink" type="submit">Yes, unsubscribe me</button><a class="btn btn--line" href="/newsletter/preferences?token=${encodeURIComponent(subscriber.token)}">Change topics instead</a></p>
+          <p class="form__submit"><button class="btn btn--ink" type="submit">Yes, unsubscribe me</button>
+          <a class="btn btn--line" href="/newsletter/preferences?token=${encodeURIComponent(subscriber.token)}">Change topics instead</a></p>
         </form>
       </div>`,
   });
@@ -1044,11 +1047,11 @@ export function unsubscribePage({ subscriber }) {
 
 function workshopFacts(w) {
   return html`<dl class="terms">
-    <div><dt>When</dt><dd>${fmtWeekday(w.starts_at)}, ${fmtTime(w.starts_at)} Malaysia time${w.duration_minutes ? `, ${w.duration_minutes} minutes` : ''}</dd></div>
-    <div><dt>Presenter</dt><dd>${w.presenter}${w.presenter_bio ? html`<span class="terms__note">${w.presenter_bio}</span>` : ''}</dd></div>
-    <div><dt>Format</dt><dd>${w.delivery}<span class="terms__note">${w.delivery_details}</span></dd></div>
-    <div><dt>Price</dt><dd>${Number(w.price_cents) === 0 ? 'Free' : rm(w.price_cents)}</dd></div>
-    <div><dt>Places</dt><dd>${w.capacity}</dd></div>
+    <div><dt>When</dt>\n<dd>${fmtWeekday(w.starts_at)}, ${fmtTime(w.starts_at)} Malaysia time${w.duration_minutes ? `, ${w.duration_minutes} minutes` : ''}</dd></div>
+    <div><dt>Presenter</dt>\n<dd>${w.presenter}${w.presenter_bio ? html`\n<span class="terms__note">${w.presenter_bio}</span>` : ''}</dd></div>
+    <div><dt>Format</dt>\n<dd>${w.delivery}\n<span class="terms__note">${w.delivery_details}</span></dd></div>
+    <div><dt>Price</dt>\n<dd>${Number(w.price_cents) === 0 ? 'Free' : rm(w.price_cents)}</dd></div>
+    <div><dt>Places</dt>\n<dd>${w.capacity}</dd></div>
   </dl>`;
 }
 
@@ -1061,7 +1064,7 @@ export function interestForm({ workshops = [], values = {}, problems = [], selec
       ? html`<div class="field"><label for="wi-workshop">Which workshop?</label>
           <select class="input select" id="wi-workshop" name="workshop_id">
             <option value="">Any of them</option>
-            ${concepts.map((w) => html`<option value="${w.id}"${selected(String(selectedId || values.workshop_id) === String(w.id))}>${w.title}</option>`)}
+            ${concepts.map((w) => html`<option value="${w.id}"${selected(String(selectedId || values.workshop_id) === String(w.id))}>${w.title}</option>\n`)}
           </select></div>`
       : concepts.length === 1
         ? html`<input type="hidden" name="workshop_id" value="${concepts[0].id}">`
@@ -1070,9 +1073,9 @@ export function interestForm({ workshops = [], values = {}, problems = [], selec
     <div class="field"><label for="wi-name">Name <span class="hint">Optional</span></label><input class="input" id="wi-name" type="text" name="name" autocomplete="name" maxlength="120" value="${values.name || ''}"></div>
     <div class="field"><label for="wi-q">What would you want answered? <span class="hint">Optional. Please do not include private details about a dispute.</span></label><textarea class="input textarea" id="wi-q" name="question" rows="4" maxlength="1000">${values.question || ''}</textarea></div>
     <div class="field"><label for="wi-format">Which format suits you best?</label>
-      <select class="input select" id="wi-format" name="format_pref"><option value="">No preference</option>${Object.entries(FORMAT_PREFS).map(([k, v]) => html`<option value="${k}"${selected(values.format_pref === k)}>${v}</option>`)}</select></div>
+      <select class="input select" id="wi-format" name="format_pref"><option value="">No preference</option>\n${Object.entries(FORMAT_PREFS).map(([k, v]) => html`<option value="${k}"${selected(values.format_pref === k)}>${v}</option>\n`)}</select></div>
     <div class="field"><label for="wi-price">What would you expect to pay for a 90 minute live session? <span class="hint">This helps us decide whether to run it. It is not a commitment.</span></label>
-      <select class="input select" id="wi-price" name="price_band"><option value="">Prefer not to say</option>${Object.entries(PRICE_BANDS).map(([k, v]) => html`<option value="${k}"${selected(values.price_band === k)}>${v}</option>`)}</select></div>
+      <select class="input select" id="wi-price" name="price_band"><option value="">Prefer not to say</option>\n${Object.entries(PRICE_BANDS).map(([k, v]) => html`<option value="${k}"${selected(values.price_band === k)}>${v}</option>\n`)}</select></div>
     <label class="check"><input type="checkbox" name="consent" value="1" required${checked(values.consent)}> <span>${CONSENT_INTEREST} <a href="/privacy">Privacy notice</a>.</span></label>
     <label class="check"><input type="checkbox" name="newsletter" value="1"${checked(values.newsletter)}> <span>Also send me the newsletter. ${CONSENT_NEWSLETTER}</span></label>
     <p class="form__submit"><button class="btn btn--ink" type="submit">Register my interest</button></p>
@@ -1092,7 +1095,7 @@ export function workshopsPage({ workshops, values, problems }) {
       ${confirmed.length
         ? row({
             label: 'Booking', heading: 'Open for booking', id: 'wk-open',
-            body: html`<ul class="wk-list">${confirmed.map((w) => html`<li class="wk wk--open"><h3 class="wk__title"><a href="/workshops/${w.slug}">${w.title}</a></h3><p class="wk__sum">${w.summary}</p>${workshopFacts(w)}<a class="btn btn--ink" href="/workshops/${w.slug}">Details and booking</a></li>`)}</ul>`,
+            body: html`<ul class="wk-list">${confirmed.map((w) => html`<li class="wk wk--open"><h3 class="wk__title"><a href="/workshops/${w.slug}">${w.title}</a></h3>\n<p class="wk__sum">${w.summary}</p>\n${workshopFacts(w)}\n<a class="btn btn--ink" href="/workshops/${w.slug}">Details and booking</a></li>\n`)}</ul>`,
           })
         : ''}
       ${concepts.length
@@ -1158,7 +1161,7 @@ export function workshopPage({ workshop: w, seatsLeft, values = {}, problems = [
     ld: live ? workshopEvent(w, seatsLeft) : confirmed ? null : webPage({ path, name: w.title, description: w.summary }),
     body: html`${pageHead({ label: 'Workshop', title: w.title, intro: w.summary })}
       ${confirmed
-        ? html`${row({ label: 'Details', heading: 'What it covers', id: 'wk-scope', body: html`${workshopFacts(w)}<div class="prose">${raw(renderText(w.scope))}${w.description ? raw(renderText(w.description)) : ''}</div><p class="hint">Workshops give general information and education. They are not legal advice on your situation.</p>` })}
+        ? html`${row({ label: 'Details', heading: 'What it covers', id: 'wk-scope', body: html`${workshopFacts(w)}\n<div class="prose">${raw(renderText(w.scope))}\n${w.description ? raw(renderText(w.description)) : ''}</div>\n<p class="hint">Workshops give general information and education. They are not legal advice on your situation.</p>` })}
           ${!live
             ? row({ label: 'Booking', heading: 'This workshop has taken place', id: 'wk-book', body: html`<p class="empty">It ran on ${fmtDate(w.starts_at)}. <a href="/workshops#interest">Register your interest</a> and we will tell you about the next one.</p>` })
             : row({
@@ -1175,7 +1178,7 @@ export function workshopPage({ workshop: w, seatsLeft, values = {}, problems = [
                 </form>`
               : html`<p class="empty">This workshop is full. <a href="/workshops#interest">Register your interest</a> and we will tell you about the next one.</p>`,
           })}`
-        : row({ label: 'Proposed', heading: 'Not yet scheduled', id: 'wk-concept', body: html`<p class="tag">Proposed. Not yet scheduled.</p>${w.description ? html`<div class="prose">${raw(renderText(w.description))}</div>` : ''}<p><a class="btn btn--ink" href="/workshops#interest">Register your interest</a></p>` })}`,
+        : row({ label: 'Proposed', heading: 'Not yet scheduled', id: 'wk-concept', body: html`<p class="tag">Proposed. Not yet scheduled.</p>\n${w.description ? html`<div class="prose">${raw(renderText(w.description))}</div>\n` : ''}<p><a class="btn btn--ink" href="/workshops#interest">Register your interest</a></p>` })}`,
   });
 }
 
@@ -1203,19 +1206,19 @@ export function legalHelpPage({ settings, values = {}, problems = [] }) {
     body: html`${pageHead({ label: 'Legal help', title: 'Reading about the law is not the same as advice on your situation', intro: 'Nothing on this site is legal advice, and we cannot tell you what to do about a dispute through an article, an email or a comment.' })}
       ${row({
         label: 'Where to turn', heading: 'Places that can help', id: 'lh-places',
-        body: html`<ol class="places">${HELP_PLACES.map(([name, what]) => html`<li><b>${name}</b><span>${what}</span></li>`)}</ol>
+        body: html`<ol class="places">${HELP_PLACES.map(([name, what]) => html`<li><b>${name}</b>\n<span>${what}</span></li>\n`)}</ol>
           <p class="hint">Eligibility rules and claim limits change. Check with each body directly. If you have a deadline, such as a court date or a time limit to bring a claim, speak to a lawyer promptly.</p>
-          ${liveLangs().includes('en') ? html`<p class="row__more"><a class="more" href="${scamLink(SCAM_PAGES.en.path)}"><span>${SCAM_PAGES.en.title.replace(/\.$/, '')}</span><span class="more__arrow" aria-hidden="true">→</span></a></p>` : ''}`,
+          ${liveLangs().includes('en') ? html`<p class="row__more"><a class="more" href="${scamLink(SCAM_PAGES.en.path)}"><span>${SCAM_PAGES.en.title.replace(/\.$/, '')}</span>\n<span class="more__arrow" aria-hidden="true">→</span></a></p>` : ''}`,
       })}
       ${row({
         label: 'Enquiries', heading: 'Ask to be put in touch with a lawyer', id: 'lh-form', cls: 'row--form',
         body: open
           ? html`<dl class="terms">
-                <div><dt>Who receives this</dt><dd>${settings.help_recipient}</dd></div>
-                <div><dt>Connection to Lawgistics</dt><dd>${settings.help_connection}<span class="terms__note"><a href="/about#who">Who is behind Lawgistics</a></span></dd></div>
-                <div><dt>What happens next</dt><dd>${settings.help_process || 'Someone will read your message and reply by email. A reply is not legal advice and does not make anyone your lawyer.'}</dd></div>
-                <div><dt>Sharing</dt><dd>${share ? 'Your details are passed to a lawyer or law firm only if you tick the second box below.' : 'Your details are not passed to any law firm or other third party.'}</dd></div>
-                <div><dt>Cost</dt><dd>Sending an enquiry is free.</dd></div>
+                <div><dt>Who receives this</dt>\n<dd>${settings.help_recipient}</dd></div>
+                <div><dt>Connection to Lawgistics</dt>\n<dd>${settings.help_connection}\n<span class="terms__note"><a href="/about#who">Who is behind Lawgistics</a></span></dd></div>
+                <div><dt>What happens next</dt>\n<dd>${settings.help_process || 'Someone will read your message and reply by email. A reply is not legal advice and does not make anyone your lawyer.'}</dd></div>
+                <div><dt>Sharing</dt>\n<dd>${share ? 'Your details are passed to a lawyer or law firm only if you tick the second box below.' : 'Your details are not passed to any law firm or other third party.'}</dd></div>
+                <div><dt>Cost</dt>\n<dd>Sending an enquiry is free.</dd></div>
               </dl>
               <form class="form" method="post" action="/legal-help" novalidate>
                 ${errorList(problems)}
@@ -1223,7 +1226,7 @@ export function legalHelpPage({ settings, values = {}, problems = [] }) {
                 <div class="field"><label for="lh-name">Name</label><input class="input" id="lh-name" type="text" name="name" required autocomplete="name" maxlength="120" value="${values.name || ''}"></div>
                 <div class="field"><label for="lh-email">Email address</label><input class="input" id="lh-email" type="email" name="email" required autocomplete="email" value="${values.email || ''}"></div>
                 <div class="field"><label for="lh-phone">Phone <span class="hint">Optional</span></label><input class="input" id="lh-phone" type="tel" name="phone" autocomplete="tel" maxlength="40" value="${values.phone || ''}"></div>
-                <div class="field"><label for="lh-topic">What is it about?</label><select class="input select" id="lh-topic" name="topic"><option value="">Something else</option>${TOPICS.map((t) => html`<option value="${t.slug}"${selected(values.topic === t.slug)}>${t.name}</option>`)}</select></div>
+                <div class="field"><label for="lh-topic">What is it about?</label>\n<select class="input select" id="lh-topic" name="topic"><option value="">Something else</option>\n${TOPICS.map((t) => html`<option value="${t.slug}"${selected(values.topic === t.slug)}>${t.name}</option>\n`)}</select></div>
                 <div class="field"><label for="lh-msg">What do you need help with? <span class="hint">A short outline is enough. Do not send documents, IC numbers or bank details.</span></label><textarea class="input textarea" id="lh-msg" name="message" rows="6" required maxlength="3000">${values.message || ''}</textarea></div>
                 <label class="check"><input type="checkbox" name="consent_contact" value="1" required${checked(values.consent_contact)}> <span>${CONSENT_ENQUIRY} <a href="/privacy">Privacy notice</a>.</span></label>
                 ${share ? html`<label class="check"><input type="checkbox" name="consent_share" value="1"${checked(values.consent_share)}> <span>${CONSENT_SHARE} <span class="hint">Optional.</span></span></label>` : ''}
@@ -1333,7 +1336,7 @@ export function correctionsPage({ revisions, settings }) {
     body: html`${pageHead({ label: 'Standards', title: 'Corrections and updates', intro: html`When we get something wrong, or a case moves on, we change the article and record it here.${settings.contact_email ? html` To report an error, write to <a href="mailto:${settings.contact_email}">${settings.contact_email}</a>.` : ''}` })}
       <div class="wrap narrow">
         ${revisions.length
-          ? html`<ul class="sources sources--page">${revisions.map((r) => html`<li><span class="sources__type">${r.kind === 'correction' ? 'Correction' : 'Update'}, <time datetime="${r.created_at}">${fmtDate(r.created_at)}</time></span><a href="${articleUrl(r)}">${r.title}</a><span>${r.note}</span></li>`)}</ul>`
+          ? html`<ul class="sources sources--page">${revisions.map((r) => html`<li><span class="sources__type">${r.kind === 'correction' ? 'Correction' : 'Update'}, <time datetime="${r.created_at}">${fmtDate(r.created_at)}</time></span>\n<a href="${articleUrl(r)}">${r.title}</a>\n<span>${r.note}</span></li>\n`)}</ul>`
           : html`<p class="empty">No corrections or updates have been recorded.</p>`}
       </div>`,
   });
@@ -1348,7 +1351,8 @@ export function notFoundPage() {
       <p class="msg__big" aria-hidden="true">404</p>
       <h1 class="msg__title">We could not find that page.</h1>
       <p class="msg__p">It may have moved, or the address may be mistyped.</p>
-      <p class="msg__act"><a class="btn btn--ink" href="/">Front page</a><a class="btn btn--line" href="${config.libraryUrl}">Search the case library</a></p>
+      <p class="msg__act"><a class="btn btn--ink" href="/">Front page</a>
+      <a class="btn btn--line" href="${config.libraryUrl}">Search the case library</a></p>
     </div></section>`,
   });
 }
