@@ -524,6 +524,22 @@ test('the Court Edit lists recent library additions by decision date and only li
   assert.match((await get('/')).text, /The Court Edit/);
 });
 
+test('the paper claims no more for a library summary than its own page does, which says whether a lawyer has reviewed it', async () => {
+  for (const p of ['/', '/court-edit', '/for-lawyers', '/about']) {
+    const { text } = await get(p);
+    assert.doesNotMatch(text, /checked against the (full )?judgments?/i, p);
+    assert.match(text, /says whether a lawyer has reviewed it\./, p);
+  }
+  q.run("INSERT INTO sources(article_id, url, title, source_type, note, checked, created_at) VALUES(?, 'https://library.test/court-updates/2026-11-23/gamma-v-delta/', 'Library summary', 'own_summary', '', 1, ?)", id, new Date().toISOString());
+  try {
+    const story = (await get(`/explained/${slug}`)).text;
+    assert.match(story, /<span class="sources__type">Lawgistics case summary<\/span>\n<a href="https:\/\/library\.test\/court-updates\/2026-11-23\/gamma-v-delta\/"/);
+    assert.doesNotMatch(story, /checked against the (full )?judgments?/i);
+  } finally {
+    q.run("DELETE FROM sources WHERE article_id = ? AND source_type = 'own_summary'", id);
+  }
+});
+
 test('a photograph credit links to its source and licence, and unsafe source links are dropped', async () => {
   const before = repo.updateArticle(id, { image_source: 'javascript:alert(1)' }, 'T', { revisionKind: 'update', revisionNote: 'n' });
   assert.equal(before.ok, true);

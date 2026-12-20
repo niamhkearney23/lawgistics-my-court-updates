@@ -452,7 +452,7 @@ function courtEditSection(edit, stats) {
       <header class="edit__head">
         <p class="label"><span class="sq sq--ink" aria-hidden="true"></span>From the case library</p>
         <h2 class="edit__title" id="edit-h">The Court Edit</h2>
-        <p class="edit__intro">Recent High Court, Court of Appeal and Federal Court civil decisions from the Lawgistics case library. Each summary there is checked against the full judgment.</p>
+        <p class="edit__intro">Recent High Court, Court of Appeal and Federal Court civil decisions from the Lawgistics case library. Each summary there says whether a lawyer has reviewed it.</p>
         <dl class="edit__stats">
           <div><dt>Decisions in the library</dt>\n<dd>${stats.count}</dd></div>
           ${stats.latestAdded ? html`<div><dt>Last added</dt>\n<dd>${fmtDayMonth(stats.latestAdded)}</dd></div>` : ''}
@@ -641,7 +641,7 @@ export function courtEditPage({ edit, stats }) {
           <p class="label"><span class="sq sq--ink" aria-hidden="true"></span>From the case library</p>
           <h1 class="ph-head__title">The Court Edit</h1>
           <div class="ph-head__intro">
-            <p>The latest High Court, Court of Appeal and Federal Court civil decisions added to the Lawgistics case library, where each summary is checked against the full judgment. Each line links to the summary. For lawyers, and for anyone following the courts.</p>
+            <p>The latest High Court, Court of Appeal and Federal Court civil decisions added to the Lawgistics case library. Each line links to the summary, which says whether a lawyer has reviewed it. For lawyers, and for anyone following the courts.</p>
             ${stats.count ? html`<p class="hint">${stats.count} decisions in the library${stats.latestAdded ? html`, last added ${fmtDate(stats.latestAdded)}` : ''}.</p>` : ''}
           </div>
         </div>
@@ -683,7 +683,7 @@ export function forLawyersPage({ edit = [], stats = {}, values = {}, problems = 
         : ''}
       ${row({
         label: 'The case library', heading: 'Search the decisions', id: 'fl-library',
-        body: html`<p class="row__lede">High Court, Court of Appeal and Federal Court civil decisions, searchable by area of law, legislation and judge. Each summary is checked against the full judgment.${stats.count ? ` ${stats.count} decisions so far.` : ''}</p>
+        body: html`<p class="row__lede">High Court, Court of Appeal and Federal Court civil decisions, searchable by area of law, legislation and judge. Each summary says whether a lawyer has reviewed it.${stats.count ? ` ${stats.count} decisions so far.` : ''}</p>
           <p>${readMore(config.libraryUrl, 'Open the case library')}</p>`,
       })}
       ${row({
@@ -1262,7 +1262,7 @@ export function aboutPage({ settings }) {
       <h2>What we do</h2>
       <p>Lawgistics reads Malaysian court decisions and explains them for the people they affect: employees, tenants, homebuyers, consumers, families and small business owners. It is written for the public and for lawyers. These explainers are free to read.</p>
       <p>We also publish <a href="/can-they-do-that">Can they do that?</a>, a series that answers everyday questions using made-up situations. Those explainers are always labelled as hypothetical.</p>
-      <p>For the decisions themselves, the <a href="${config.libraryUrl}">case library</a> holds plain-language summaries checked against the full judgments. <a href="/for-lawyers">For lawyers</a> explains what is here for practitioners.</p>
+      <p>For the decisions themselves, the <a href="${config.libraryUrl}">case library</a> holds plain-language summaries of the judgments, and each says whether a lawyer has reviewed it. <a href="/for-lawyers">For lawyers</a> explains what is here for practitioners.</p>
       ${settings.org_name ? html`<p>Lawgistics is published by ${settings.org_name}.</p>` : ''}
       <h2 id="how-we-report">How we report</h2>
       <ul>

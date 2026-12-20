@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
  * LIBRARY EXPLAINERS (scripts/library-explainers.json) are public explainers about real decisions.
  * Each was drafted by software from one page of the Lawgistics case library (lawgistics.my/court-updates),
  * using only what that page says, and was then checked against the page by two independent checkers.
- * The library pages themselves were prepared from the judgments and reviewed by a lawyer.
+ * Each of the four library pages they came from names the lawyer who reviewed it (not every library page does).
  * These explainers are still drafts: a person must read each against the judgment before it is published.
  *
  * SAMPLE_EXPLAINERS and SAMPLE_WORKSHOPS are placeholders for previewing the design. They are

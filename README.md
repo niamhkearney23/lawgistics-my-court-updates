@@ -104,7 +104,7 @@ After the first sign-off (the launch checklist has the steps in full):
 
 - An article moves one stage at a time. Nothing skips a check.
 - **Source checked** needs every required section, at least one source, and each source marked as read.
-- A court update with no judgment, court release or law report behind it is flagged, and the published page tells readers it relies on secondary coverage.
+- A court update with no judgment, court release, law report or Lawgistics case summary behind it is flagged, and the published page tells readers it relies on secondary coverage. A library summary counts even when no lawyer has reviewed it (see the launch checklist).
 - Cases that are ongoing, under appeal or of uncertain status are flagged automatically. An undecided case cannot carry a "finding" or "order" line.
 - **Reviewed** needs a review note and every check resolved with a note.
 - **Published** or **Scheduled** needs a named person to tick an approval statement. Scheduled articles publish at their time under that recorded approval.

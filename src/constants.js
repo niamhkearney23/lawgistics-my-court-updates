@@ -45,7 +45,8 @@ export const SOURCE_TYPES = lookup({
   law_report: { label: 'Law report', primary: true },
   legislation: { label: 'Legislation', primary: true },
   official_statement: { label: 'Official statement', primary: true },
-  own_summary: { label: 'Lawgistics case summary, checked against the judgment', primary: true },
+  // A library summary's own page says whether a lawyer has reviewed it, so the label claims neither.
+  own_summary: { label: 'Lawgistics case summary', primary: true },
   secondary_news: { label: 'News report', primary: false },
   secondary_commentary: { label: 'Law firm or academic commentary', primary: false },
   other: { label: 'Other', primary: false },
